@@ -150,8 +150,8 @@ the sample grid — they read drives at step midpoints and at their own sub-step
 must be readable at *any* time, not just at the points they were given on.
 
 - `:constant` holds each sample to the next, a physical staircase. An AWG really
-  does this, so it is the correct choice for hardware-defined waveforms and the
-  resulting first-order convergence is the true behaviour, not a defect.
+  does this, so it is the correct choice for hardware-defined waveforms. A `Pulse`
+  puts the bin edges on steps (`stepgrid`), so each step sees one held value.
 - `:linear` is second order — the same order as the exponential-midpoint
   quadrature the solver uses, so it caps the scheme.
 - `:cubic` (Catmull–Rom, the default) is fourth order and stays below the
@@ -176,8 +176,10 @@ arithmetic — no search.
     (duration > 0) || return @inbounds vals[1]
 
     if kind === :constant
-        # Staircase: sample k holds over [k-1, k)/N of the span.
-        k = clamp(floor(Int, t / duration * n) + 1, 1, n)
+        # Staircase: sample k holds over [k-1, k)/N of the span. The step grid
+        # puts bin edges on steps (`stepgrid`), where a sub-step reads at its left
+        # edge: a time rounded just below an edge must still read the new bin.
+        k = clamp(floor(Int, t / duration * n + 1e-9) + 1, 1, n)
         return @inbounds vals[k]
     end
 

@@ -427,11 +427,13 @@ function compile(user_sys::System, seq::Sequence;
         # that `downsample` divides the step count. Otherwise the final group is
         # partial and `out.times` is non-uniform in exactly one interval -- a grid
         # that looks uniform but breaks `diff(t)` at the boundary. `stepgrid`
-        # rounds the count UP, so this only ever makes the step smaller.
+        # rounds the count UP, so this only ever makes the step smaller. A
+        # `:constant` envelope likewise gets its bin edges on steps.
         ds_i = something(resolved_inst.downsample, seq.downsample)
         dur_i = instruction_duration(resolved_inst)
-        if ds_i > 1 && dur_i > 0
-            _, dt_i = stepgrid(dur_i, dt_i, ds_i)
+        ns_i = _staircase_samples(resolved_inst)
+        if (ds_i > 1 || ns_i > 1) && dur_i > 0
+            _, dt_i = stepgrid(dur_i, dt_i, ds_i; samples = ns_i)
         end
 
         # Compile and resolve_target (which uses same cache)

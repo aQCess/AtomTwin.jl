@@ -62,13 +62,14 @@ AtomTwin.Dynamiq.probe!(p::CountProbe, info) =
         @test 1.7 < p < 2.4
     end
 
-    @testset "piecewise-constant envelope is 1st order by design" begin
-        # The staircase is physical (an AWG holds each bin), so it stays first order.
+    @testset "piecewise-constant envelope is exact" begin
+        # The staircase is physical (an AWG holds each bin). Its bin edges fall on
+        # steps (`stepgrid`), so every step is a constant H: exact at any `dt`, also
+        # one that does not divide a bin.
         ref = _final_Pe(5e-11; shaped = true, interp = :piecewise_constant, npts = 51)
-        p = _observed_order(dt -> _final_Pe(dt; shaped = true,
-                                            interp = :piecewise_constant, npts = 51),
-                            dts, ref)
-        @test 0.7 < p < 1.5
+        errs = [abs(_final_Pe(dt; shaped = true, interp = :piecewise_constant, npts = 51) - ref)
+                for dt in [dts; 1e-8; 3.3e-9]]
+        @test all(<(1e-10), errs)
     end
 
     @testset "Chebyshev is exact and allocation-free" begin
@@ -393,6 +394,25 @@ end
             out = play(sys, seq; initial_state = g)
             @test length(out.times) == 1 && out.times[end] ≈ 250e-9
             @test out.detectors["Pe"][end] ≈ sin(2π * 1e6 * 250e-9 / 2)^2 atol = 1e-6
+        end
+
+        @testset "staircase bin edges fall on steps" begin
+            @test AtomTwin.stepgrid(2.306e-6, 2e-9; samples = 5)[1] % 5 == 0
+            @test AtomTwin.stepgrid(158e-9, 0.25e-9, 8; samples = 25)[1] % 200 == 0
+            # π/2 then −π/2 (phase π) as a two-sample staircase, on a step that does
+            # not divide the half: back to g exactly, in either solver.
+            g, e = Level("g"), Level("e")
+            atom = Atom(; levels = [g, e]); sys = System(atom)
+            c = add_coupling!(sys, atom, g => e, 2π * 1e6; active = false)
+            add_detector!(sys, PopulationDetectorSpec(atom, e; name = "Pe"))
+            seq = Sequence(7e-9)
+            push!(seq, Pulse(c, 0.5e-6; amplitudes = ComplexF64[1, -1], interp = :constant))
+            for dm in (false, true)
+                out = play(sys, seq; initial_state = g, density_matrix = dm)
+                @test length(out.times) % 2 == 0
+                @test out.detectors["Pe"][end] < 1e-8
+                @test maximum(out.detectors["Pe"]) ≈ 0.5 atol = 1e-6
+            end
         end
 
         @testset "Sequence(duration, tsteps) matches the equivalent dt" begin
