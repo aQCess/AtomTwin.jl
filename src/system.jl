@@ -265,8 +265,10 @@ getmatrix(::Any) = nothing
     gethamiltonian(sys::System)
 
 Return the system Hamiltonian (rad/s). Couplings enter at full amplitude, and the
-light shifts of the trapping beams (those passed to `System`, scalar and tensor)
-at the beams' peak intensity, as for [`add_light_shift!`](@ref).
+light shifts of the trapping beams (those passed to `System`, scalar and tensor) at
+each atom's nominal position: its `x_init`, or the centre of its position sampler
+(the origin without one). An atom at a tweezer's focus sees that tweezer's peak
+shift, and the neighbouring spots of an array only their tails.
 """
 function gethamiltonian(sys::System)
     m = zeros(ComplexF64, sys.basis.dim, sys.basis.dim)
@@ -312,8 +314,12 @@ function gethamiltonian(sys::System)
         M === nothing && continue
         m .+= M
     end
+    xnom = Dict(objectid(a.inner) => (a.x_init === nothing ? zeros(3) : _resolve_node_default(a.x_init))
+                for a in sys.atoms)
     for f in _auto_light_shifts(sys, [a.inner for a in sys.atoms], trapping)
-        m .+= f._coeff[] .* getmatrix(f)
+        I0 = Dynamiq.peak_intensity(f.beam)
+        g = I0 == 0 ? 0.0 : Dynamiq.intensity(f.beam, xnom[objectid(f.atom)]) / I0
+        m .+= g .* getmatrix(f)
     end
     return m
 end
