@@ -200,91 +200,183 @@ function extract_kraus_operators(choi; tol=1e-12)
 end
 
 """
-    process_tomography(
-        sys, seq, atom, computational_levels;
-        output_levels=computational_levels,
-        kwargs...
-    )
+    process_tomography(sys, seq, atoms, levels; output_levels = levels, leakage = false,
+                       frame = nothing, lost = nothing, initial_state = nothing,
+                       shots = 1, density_matrix = shots == 1, rng = nothing, kwargs...)
 
-Perform single-qubit quantum process tomography for `atom` in system `sys`
-under the pulse sequence `seq`.
+Quantum process tomography of the channel `seq` applies to the qubits held by `atoms` — one
+atom, or a vector of N atoms — in `levels`: `[|0⟩, |1⟩]` for every atom, or one such pair per
+atom.
 
-The channel is characterized by simulating its action on the standard set of
-input states `|0⟩`, `|1⟩`, `|+⟩`, and `|+i⟩` defined by `computational_levels`.
-The dynamics are obtained using `play`, and the output is projected onto the
-`output_levels` subspace.
+The 4ᴺ product inputs {|0⟩, |1⟩, |+⟩, |+i⟩}^⊗N are run through `play`, as one density-matrix
+run or `shots` quantum trajectories, with the same random draws for every input: the same
+sampled positions, velocities and parameters, shot by shot. Each output is reduced to the
+qubits' `output_levels` (by default `levels`; other levels describe a process that moves the
+qubit, e.g. ground → metastable) and the channel is reconstructed by linear inversion. Other
+atoms of `sys` are traced out.
 
-Keyword arguments are forwarded to the underlying simulation calls, e.g. to
-control density-matrix vs. trajectory evolution or the number of shots.
+# Keywords
+- `leakage = true`: each atom's output is {|0⟩, |1⟩, |L⟩}, |L⟩ collecting its population
+  outside `output_levels` (coherence with it dropped); the other atoms keep their coherence.
+  Without it, that population is discarded and the channel is not trace preserving.
+- `frame`: angular frequencies `[ω₀, ω₁]` (rad/s) of the output qubit levels, one pair for all
+  atoms or one per atom. Outputs are taken in the frame rotating with them, `|k⟩ → e^{iωₖT}|k⟩`
+  at the end `T` of the run — e.g. to remove a qubit's Larmor precession in a field.
+- `lost`: a function `(out, shot) -> Vector{Bool}` (one entry per atom of `atoms`) evaluated on
+  the `play` result `out` of each input; atoms it flags are counted as |L⟩ in that shot (e.g.
+  atoms that left the trap, from a `MotionDetectorSpec`). Needs `leakage = true`.
+- `initial_state`: the per-atom initial state of every atom of `sys`; entries of `atoms` are
+  replaced by the inputs. Needed only when `sys` holds atoms other than `atoms`.
+Other keywords go to `compile`/`play`.
 
-Returns a named tuple with fields:
+# Returns
+A named tuple:
+- `input_states` — the 4ᴺ inputs, per-atom states, atom 1 outermost;
+- `output_states` — the reduced output density matrices on (output qubit [⊕ L])^⊗N, atom 1
+  outermost;
+- `choi_matrix` — `J[(i,k),(j,l)] = 𝓔(|i⟩⟨j|)[k,l]`, `i, j` over the 2ᴺ computational states;
+- `kraus_operators` — `dout × din` matrices, `𝓔(ρ) = Σ K ρ K†`;
+- `ptm_matrix` — Pauli transfer matrix over Pauli strings (atom 1 outermost); `nothing` with
+  `leakage`;
+- `leakage` — population in |L⟩ (any atom) for each computational-basis input; `nothing`
+  without `leakage`;
+- `dims` — `(din, dout)`.
 
-  • `input_states`      – list of prepared input states in the full Hilbert space
-  • `output_states`     – list of simulated output density matrices
-  • `choi_matrix`       – Choi matrix of the reconstructed quantum channel
-  • `ptm_matrix`        – Pauli transfer matrix (PTM) of the channel
-  • `kraus_operators`   – vector of Kraus operators
-
-Typical usage:
-```@example
-res = process_tomography(sys, seq, atom, [g, e]; shots=256)
-res.ptm_matrix
-res.kraus_operators
+```julia
+res = process_tomography(sys, seq, atom, [g, e]; shots = 256)
+res = process_tomography(sys, seq, [a1, a2], [q0, q1]; leakage = true, shots = 200)
+res.kraus_operators            # 9 × 4: (0, 1, L)⊗(0, 1, L) ← (0, 1)⊗(0, 1)
 ```
 """
-function process_tomography(
-        sys, seq, atom, computational_levels;
-        output_levels=computational_levels,
-        kwargs...
-    )
-    # Prepare input states (in the input subspace)
-    input_kets = pauli_input_states(computational_levels)
-    input_states = input_statevectors(sys, input_kets; kwargs...)
+function process_tomography(sys, seq, atoms, levels; output_levels = levels, leakage = false,
+                            frame = nothing, lost = nothing, initial_state = nothing,
+                            shots = 1, density_matrix = nothing, rng = nothing, kwargs...)
+    atoms = atoms isa AbstractVector ? collect(atoms) : [atoms]
+    N = length(atoms)
+    per_atom(x) = first(x) isa AbstractVector ? collect(x) : fill(x, N)
+    lv_in, lv_out = per_atom(levels), per_atom(output_levels)
+    (length(lv_in) == N && length(lv_out) == N && all(length.(lv_in) .== 2) && all(length.(lv_out) .== 2)) ||
+        throw(ArgumentError("levels and output_levels: a pair [|0⟩, |1⟩], or one pair per atom"))
+    lost === nothing || leakage || throw(ArgumentError("`lost` needs `leakage = true`"))
+    ω = frame === nothing ? nothing : per_atom(frame)
+    dm = isnothing(density_matrix) ? shots == 1 : density_matrix
 
-    # Simulate process: outputs projected into output subspace
-    output_states = simulate_process(sys, seq, input_kets; kwargs...)
-
-    # Indices for output computational subspace
-    out_indices = [per_atom_indices(atom, lev)[1] for lev in output_levels]
-    out_indices = [idx for (idx, _) in out_indices]
-
-    # Project output density matrices into computational subspace
-    function proj(mat)
-        mat[out_indices, out_indices]
+    pos = [findfirst(b -> b === a, sys.atoms) for a in atoms]
+    any(isnothing, pos) && throw(ArgumentError("every atom must belong to `sys`"))
+    if initial_state === nothing
+        N == length(sys.atoms) || throw(ArgumentError(
+            "`sys` holds atoms besides `atoms`: give their states in `initial_state`"))
+        initial_state = Vector{Any}(nothing, N)
     end
-    projected_outputs = [proj(out) for out in output_states]
+    kets = [pauli_input_states(collect(l)) for l in lv_in]
+    αs = [reverse(Tuple(c)) for c in vec(CartesianIndices(ntuple(_ -> 4, N)))]   # atom 1 outermost
+    inputs = map(αs) do α
+        st = Any[initial_state...]
+        for n in 1:N; st[pos[n]] = kets[n][α[n]]; end
+        st
+    end
 
-    # Reconstruct output operator basis via linear combinations
-    # Ordering: E1 (|0⟩⟨0|), E2 (|0⟩⟨1|), E3 (|1⟩⟨0|), E4 (|1⟩⟨1|)
-    E1 = projected_outputs[1]
-    E4 = projected_outputs[2]
-    E2 = (projected_outputs[3] - 0.5*E1 - 0.5*E4 +
-          im*(projected_outputs[4] - 0.5*E1 - 0.5*E4)) / 2
-    E3 = (projected_outputs[3] - 0.5*E1 - 0.5*E4 -
-          im*(projected_outputs[4] - 0.5*E1 - 0.5*E4)) / 2
-
-    # Pack operator basis outputs (ordering matches Choi convention)
-    basis_outputs = [E1, 2*E2, 2*E3, E4]
-
-    # Build Choi matrix
-    d = length(out_indices)
-    choi = zeros(ComplexF64, d^2, d^2)
-    for i in 1:d, j in 1:d
-        Eij = basis_outputs[(i-1)*d + j]
-        for k in 1:d, l in 1:d
-            choi[(i-1)*d + k, (j-1)*d + l] = Eij[k, l]
+    dq = leakage ? 3 : 2
+    dout, din = dq^N, 2^N
+    out_idx = [[atoms[n].level_indices[l] for l in lv_out[n]] for n in 1:N]
+    groups = Dict{BitVector, Any}()                     # per lost-mask: environment => [(basis, reduced)]
+    function grouping(mask)
+        get!(groups, mask) do
+            g = Dict{Vector{Int}, Vector{Tuple{Int,Int,Vector{Int}}}}()
+            for (k, el) in enumerate(sys.basis.elements)
+                env = collect(Int, el); qs = zeros(Int, N); ok = true
+                for n in 1:N
+                    li = el[pos[n]]
+                    q = mask[n] ? nothing : findfirst(==(li), out_idx[n])
+                    if q === nothing
+                        leakage || (ok = false; break)
+                        qs[n] = 3
+                    else
+                        qs[n] = q; env[pos[n]] = 0
+                    end
+                end
+                ok || continue
+                r = 1 + sum((qs[n] - 1) * dq^(N - n) for n in 1:N)
+                push!(get!(g, env, Tuple{Int,Int,Vector{Int}}[]), (k, r, qs))
+            end
+            collect(values(g))
         end
     end
+    phase(qs, T) = ω === nothing ? one(ComplexF64) :
+        prod(qs[n] <= 2 ? cis(ω[n][qs[n]] * T) : one(ComplexF64) for n in 1:N)
+    function reduce_state!(ρr, x, mask, T)
+        for grp in grouping(mask)
+            if x isa AbstractVector
+                v = zeros(ComplexF64, dout)
+                for (k, r, qs) in grp; v[r] += x[k] * phase(qs, T); end
+                ρr .+= v * v'
+            else
+                for (k, r, qs) in grp, (k2, r2, qs2) in grp
+                    ρr[r, r2] += x[k, k2] * phase(qs, T) * conj(phase(qs2, T))
+                end
+            end
+        end
+        ρr
+    end
 
-    # Extract Kraus and PTM matrices
-    kraus = extract_kraus_operators(choi)
-    ptm = choi_to_ptm(choi)
+    master = something(rng, Random.Xoshiro(rand(Random.default_rng(), UInt)))
+    saved_state = sys.state[]
+    job = compile(sys, seq; initial_state = inputs[1], density_matrix = dm, rng = copy(master), kwargs...)
+    # One trajectory is exact without jumps (a coherent run); with them it is one sample.
+    !dm && shots == 1 && !isempty(job.jumps) && @warn "Too few shots to construct density matrix" maxlog=1
+    run_input(j, st) = play(j, sys; initial_state = st, savefinalstate = true, shots = shots,
+                            rng = copy(master), kwargs...)
+    # Few shots per input (`play` would run them serially): spread the inputs over
+    # the threads instead, one job copy per thread. Every input seeds from its own
+    # `copy(master)`, so the result does not depend on the thread count.
+    if shots < PARALLEL_THRESH && Threads.nthreads() > 1 && !_in_threaded_region()
+        outs = Vector{Any}(undef, length(inputs))
+        copies = Vector{typeof(job)}(undef, Threads.maxthreadid())
+        Threads.@threads :static for i in eachindex(inputs)
+            tid = Threads.threadid()
+            isassigned(copies, tid) || (copies[tid] = deepcopy(job))
+            outs[i] = run_input(copies[tid], inputs[i])
+        end
+    else
+        outs = (run_input(job, st) for st in inputs)
+    end
+    outputs = map(outs) do out
+        T = out.times[end]
+        ρr = zeros(ComplexF64, dout, dout)
+        for (s, x) in enumerate(out.final_states)
+            mask = lost === nothing ? falses(N) : BitVector(lost(out, s))
+            reduce_state!(ρr, x, mask, T)
+        end
+        ρr ./ length(out.final_states)
+    end
+    sys.state[] = saved_state
 
-    return (
-        input_states = input_states,
-        output_states = output_states,
-        choi_matrix = choi,
-        ptm_matrix = ptm,
-        kraus_operators = kraus
-    )
+    # 𝓔(|i⟩⟨j|) per atom from the outputs for ρ₀, ρ₁, ρ₊, ρ₊ᵢ
+    coef = Dict((1, 1) => ComplexF64[1, 0, 0, 0], (2, 2) => ComplexF64[0, 1, 0, 0],
+                (1, 2) => ComplexF64[-(1 + im) / 2, -(1 + im) / 2, 1, im],
+                (2, 1) => ComplexF64[-(1 - im) / 2, -(1 - im) / 2, 1, -im])
+    comp = [reverse(Tuple(c)) for c in vec(CartesianIndices(ntuple(_ -> 2, N)))]
+    choi = zeros(ComplexF64, din * dout, din * dout)
+    for (I, iv) in enumerate(comp), (J, jv) in enumerate(comp)
+        E = zeros(ComplexF64, dout, dout)
+        for (a, α) in enumerate(αs)
+            c = prod(coef[(iv[n], jv[n])][α[n]] for n in 1:N)
+            c == 0 || (E .+= c .* outputs[a])
+        end
+        choi[(I-1)*dout+1:I*dout, (J-1)*dout+1:J*dout] = E
+    end
+    F = eigen(Hermitian(choi))
+    kraus = [sqrt(λ) * reshape(v, dout, din) for (λ, v) in zip(F.values, eachcol(F.vectors)) if λ > 1e-12]
+
+    ptm = leakage ? nothing : let P = pauli_matrices()
+        strings = [reduce(kron, [P[p] for p in reverse(Tuple(c))]) for c in vec(CartesianIndices(ntuple(_ -> 4, N)))]
+        Eof(M) = sum(M[I, J] * choi[(I-1)*dout+1:I*dout, (J-1)*dout+1:J*dout] for I in 1:din, J in 1:din)
+        ComplexF64[tr(Pa * Eof(Pb)) / din for Pa in strings, Pb in strings]
+    end
+    basis_in = [findfirst(==(Tuple(iv)), αs) for iv in comp]
+    inq = [r for r in 1:dout if all(digits(r - 1; base = dq, pad = N) .< 2)]
+    leak = leakage ? [1 - real(sum(outputs[b][r, r] for r in inq)) for b in basis_in] : nothing
+
+    return (input_states = inputs, output_states = outputs, choi_matrix = choi,
+            kraus_operators = kraus, ptm_matrix = ptm, leakage = leak, dims = (din, dout))
 end
