@@ -6,9 +6,11 @@ Describe low-level hardware actions as instruction types pulses, waits, on/off s
     Switchable
 
 Union of field-like or coupling objects that can be switched, pulsed,
-or otherwise controlled by the instruction layer.
+or otherwise controlled by the instruction layer. A beam of the `System` (its light
+shift and dipole force) is switched through its field amplitude, as `AmplRow` does
+for a `TweezerArray` spot: `On(beam)`, `Off(beam)`, `Pulse(beam, T; amplitudes)`.
 """
-const Switchable = Union{Dynamiq.AbstractField, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
+const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
 
 """
     Pulse(couplings::Vector{<:Switchable}, duration, ampl, amplitudes, dt, downsample, interp)

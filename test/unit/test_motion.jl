@@ -288,6 +288,23 @@ end
     @test beam._coeff[] == 1.0
 end
 
+@testset "a System beam is switched by On/Off: no light, no force" begin
+    g = Level("1S0"; term = l"1S0")
+    function Δx(switch)
+        a = Ytterbium171Atom(; levels = [g], x_init = [0.5e-6, 0.0, 0.0], v_init = zeros(3))
+        b = GeneralGaussianBeam(578e-9, 2e-6, 4e-6, 40e-3, [0.0, 0, 1], ComplexF64[1, 0, 0])
+        sys = System([a], [b])
+        add_detector!(sys, MotionDetectorSpec(a; dims = 1:1, name = "x", tspan = [2e-6]))
+        seq = Sequence(2e-9)
+        switch && push!(seq, Off(b), Wait(1e-6), On(b))
+        push!(seq, Wait(switch ? 1e-6 : 2e-6))
+        play(sys, seq; initial_state = [g]).detectors["x"][end] - 0.5e-6
+    end
+    full, half = Δx(false), Δx(true)
+    @test full < -1e-9                       # pulled towards the beam axis
+    @test -1e-9 > half > full / 2            # dark for the first µs: less than half the pull
+end
+
 @testset "plane-wave drives: quantised absorption, stimulated emission pushes back" begin
     # The Ehrenfest force of the plane-wave phase, integrated over the solver steps,
     # with one photon's momentum per MCWF emission cycle.
@@ -535,6 +552,37 @@ end
     t_amp  = minimum(@elapsed(run_once(true)) for _ in 1:3)
     @test run_once(true) ≈ run_once(false) rtol = 1e-6
     @test t_amp < 10 * t_base + 0.05
+end
+
+@testset "a far-detuned driven level does not inflate the radiation sub-steps" begin
+    # The same drive also couples g to a level 2π·500 MHz away (a Zeeman partner):
+    # its flow oscillates fast but with amplitude (Ω/Δ)², so the sub-steps follow the
+    # couplings, not the detuning.
+    function run_once(far)
+        g, e, f = Level("g"), Level("e"), Level("f")
+        a = Atom(; levels = [g, e, f], mass = 171 * AtomTwin.Units.amu, x_init = zeros(3), v_init = zeros(3))
+        s = System(a, GaussianBeam(759e-9, 1e-6, 1e-12))
+        b = PlanarBeam(556e-9, 1.0, [1.0, 0, 0], [0.0, 1, 0])
+        c = add_coupling!(s, a, g => e, 2π * 1e6; beam = b, active = false)
+        cs = [c]
+        if far
+            push!(cs, add_coupling!(s, a, g => f, 2π * 1e6; beam = b, active = false))
+            add_detuning!(s, a, f, 2π * 500e6)
+        end
+        add_detector!(s, PopulationDetectorSpec(a, e; name = "Pe"))
+        add_detector!(s, MotionDetectorSpec(a; dims = 1:1, name = "x"))
+        seq = Sequence(25e-9)
+        push!(seq, Pulse(cs, 0.5e-6; downsample = 20))
+        out = play(s, seq; initial_state = g)
+        out.detectors["Pe"][end], out.detectors["x"][end]
+    end
+    run_once(false); run_once(true)
+    t_base = minimum(@elapsed(run_once(false)) for _ in 1:3)
+    t_far  = minimum(@elapsed(run_once(true)) for _ in 1:3)
+    (P0, x0), (P1, x1) = run_once(false), run_once(true)
+    @test P1 ≈ P0 atol = 1e-4                  # the far level takes (Ω/2Δ)² ≈ 1e-6
+    @test x1 ≈ x0 rtol = 1e-2                  # the same push
+    @test t_far < 10 * t_base + 0.05
 end
 
 # The Doppler limit, from friction (radiation pressure integrated over the solver

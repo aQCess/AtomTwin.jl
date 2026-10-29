@@ -232,7 +232,7 @@ Time-dependent Schrödinger solver with semiclassical atomic motion.
 Quantum dynamics is driven by `H` while classical trajectories evolve under the
 optical forces from `beams` and the radiation pressure of plane-wave drives
 ([`RadiationPressure`](@ref)); with planar drives each step is sub-divided so the
-driven states rotate by at most `RAD_THETA` per sub-step. `tspan` is assumed
+drives' couplings turn the state by at most `RAD_THETA` per sub-step. `tspan` is assumed
 equidistant.
 """
 function tdse_semiclassical(psi::Vector{ComplexF64},
@@ -259,7 +259,7 @@ function tdse_semiclassical(psi::Vector{ComplexF64},
 
     # Plane-wave drives push the atom. The exact propagator takes one step per `dt`,
     # which would sample the Rabi-frequency population flow once; sub-divide so the
-    # driven states rotate by at most `RAD_THETA` per sub-step (trapezoid error
+    # drives' couplings turn the state by at most `RAD_THETA` per sub-step (trapezoid error
     # ≲ 0.3 % on a π pulse). Without planar drives nothing changes.
     rp   = radiation_pressure(fields, atoms)
     nsub = rp === nothing ? 1 : _radiation_substeps(rp, H, dt, modifiers)
@@ -313,26 +313,24 @@ evolution. See [`tdse_semiclassical`](@ref).
 """
 const RAD_THETA = 0.1
 
-# Sub-steps per `dt` for the TDSE radiation impulse. The drives' population flow
-# oscillates at the rotation rate of the states they couple: the Gershgorin span of
-# their own rows, not of the whole spectrum, which an undriven far-detuned level
-# would inflate. `peak` takes the drives at their nominal amplitude. A shaped
+# Sub-steps per `dt` for the radiation impulse. The drives move population at the
+# rate their couplings set: the off-diagonal Gershgorin radius of the driven rows.
+# A detuning Δ makes that flow oscillate faster, at √(Ω² + Δ²), but with amplitude
+# Ω²/(Ω² + Δ²), so the trapezoid error, amplitude × (rate·h)², is Ω²h² whatever Δ:
+# the levels' energies do not enter. (The disc span did: the Zeeman spread of a
+# driven manifold set h, 332 sub-steps per 25 ns for a 556 nm beam at 100 G, where
+# the couplings need 2.) `peak` takes the drives at their nominal amplitude; a shaped
 # envelope may exceed it, so every term an `AmplitudeModifier` drives is taken at
-# its own peak, and at zero, whichever spans wider. Not one global factor: a
-# detuning `Pulse` carries its rate (rad/s) in its amplitudes, and scaling the
-# drives' rotation by it inflated the sub-steps 10⁵-fold.
+# its own peak.
 function _radiation_substeps(rp, H, dt, modifiers)
     rows = unique!(sort!([k for d in rp.drives for (i, j, _) in d.H.forward for k in (i, j)]))
     peaks = _modifier_peaks(modifiers)
     saved = [(r, r[]) for r in keys(peaks)]
-    hw = 0.0
-    for at_peak in (true, false)
-        for (r, v) in peaks
-            r[] = at_peak ? v : zero(v)
-        end
-        lo, hi = gershgorin_interval(H, rows; peak = true)
-        hw = max(hw, (hi - lo) / 2)
+    for (r, v) in peaks
+        r[] = v
     end
+    _, rad = _gershgorin_discs(H, true)
+    hw = maximum((rad[k] for k in rows); init = 0.0)
     for (r, v) in saved
         r[] = v
     end
