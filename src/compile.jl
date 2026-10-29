@@ -154,16 +154,36 @@ At least one output sample is always produced: a `downsample` larger than the
 instruction's step count would otherwise round `tsteps` up to a full
 `downsample`, inflating the run — so in that case the instruction is given
 exactly one downsampled sample, at its final step.
+
+**`samples`: a staircase's bin edges fall on steps.** A `:constant` envelope of
+`samples` values jumps at `k·duration/samples`. A step straddling a jump is
+first order in its sub-step, so the density-matrix controller refines it until
+the jump is resolved — measured at 3.5–14 sub-step pairs per step, against 1 on
+an aligned grid. `tsteps` is rounded up to a multiple of `samples` (with
+`downsample`, of both), so each step reads one held value.
 """
-function stepgrid(duration::Real, dt::Real, downsample::Integer = 1)
+function stepgrid(duration::Real, dt::Real, downsample::Integer = 1; samples::Integer = 1)
     duration <= 0 && return (0, float(dt))
     tsteps = max(1, round(Int, duration / dt))
+    samples > 1 && (tsteps = cld(tsteps, samples) * samples)
     if downsample > 1
         # Round up to a whole number of downsample groups, but never inflate a
         # short instruction to a full group it did not ask for.
-        tsteps = tsteps <= downsample ? tsteps : cld(tsteps, downsample) * downsample
+        m = lcm(downsample, samples)
+        tsteps = tsteps <= downsample ? tsteps : cld(tsteps, m) * m
     end
     return (tsteps, duration / tsteps)
+end
+
+# Sample count of an instruction's `:constant` envelope (1 if it has none): the
+# step grid is aligned to its bin edges (see `stepgrid`). A `Parallel` aligns to
+# its parts that span it; a shorter part keeps its own edges.
+_staircase_samples(inst) = 1
+_staircase_samples(p::Pulse) =
+    !isempty(p.amplitudes) && _interp_kind(p.interp) === :constant ? length(p.amplitudes) : 1
+function _staircase_samples(p::Parallel)
+    T = instruction_duration(p)
+    mapreduce(q -> instruction_duration(q) == T ? _staircase_samples(q) : 1, lcm, p.parts; init = 1)
 end
 
 """

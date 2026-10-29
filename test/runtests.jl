@@ -34,6 +34,10 @@ end
     include(joinpath(unit_dir, "test_motion.jl"))
 end
 
+@testset "Tomography" begin
+    include(joinpath(unit_dir, "test_tomography.jl"))
+end
+
 @testset "Thread workspaces" begin
     include(joinpath(unit_dir, "test_thread_workspaces.jl"))
 end

@@ -76,13 +76,20 @@ laser_phase_psd
 ## Gate tomography
 
 `process_tomography` runs a complete set of input states of one atom's
-computational levels through a sequence and returns the input and output states,
-the Choi matrix and the Pauli transfer matrix of the resulting quantum channel.
-This is useful for computing gate fidelities and diagnosing error mechanisms.
+computational levels, or of several atoms' (product inputs), through a sequence and
+returns the Choi matrix, Kraus operators and Pauli transfer matrix of the resulting
+quantum channel. Every input sees the same random draws (positions, velocities,
+parameters), shot by shot. With `leakage = true` each atom gains an output |L⟩ for
+population outside its qubit, so gates that lose atoms or leave them in other levels
+give a trace-preserving channel; `lost` marks atoms lost in a shot (e.g. from a motion
+detector) and `frame` removes a qubit's free precession.
 
 ```julia
 res = process_tomography(system, seq, atom, [g, e]; shots = 256)
 res.choi_matrix, res.ptm_matrix
+
+res = process_tomography(system, seq, [a1, a2], [q0, q1]; leakage = true, shots = 200)
+res.kraus_operators, res.leakage          # 9 × 4 Kraus; leak per basis input
 ```
 
 ```@docs

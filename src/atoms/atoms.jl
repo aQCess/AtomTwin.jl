@@ -11,34 +11,43 @@ Instantiate concrete atomic species with realistic properties.
 """
     GaussianPosition
 
-Position sampler that draws from a 3D Gaussian distribution. Each axis standard
-deviation may be a `Number`, `Parameter`, or `ParametricExpression`, enabling
-parametric position noise.
+Position sampler that draws from a 3D Gaussian distribution about `center`. Each
+axis standard deviation, and each `center` component, may be a `Number`,
+`Parameter`, or `ParametricExpression`, enabling parametric position noise (a
+`Parameter` centre with a `std` adds a shot-to-shot pointing error).
 
-Implements `_resolve_node_default` (returns `zeros(3)`) and
-`_resolve_node_value` (samples position from the distribution).
+Implements `_resolve_node_default` (returns `center`) and `_resolve_node_value`
+(samples position from the distribution).
 
 # Example
 ```julia
 σ = Parameter(:σ_pos, 1e-6; std = 0.1e-6)
 atom = Ytterbium171Atom(levels=[g,e], x_init = GaussianPosition(σ, σ, 0))
+atom = Ytterbium171Atom(levels=[g,e], x_init = getposition(tweezer) + gaussian(σr, σr, σz))
 ```
 """
 struct GaussianPosition
     σx::Any
     σy::Any
     σz::Any
+    center::Any
 end
 
+GaussianPosition(σx, σy, σz) = GaussianPosition(σx, σy, σz, zeros(3))
 GaussianPosition(σ) = GaussianPosition(σ, σ, σ)
 
-_resolve_node_default(::GaussianPosition) = zeros(3)
+# A sampler shifted by a fixed point: `getposition(tweezer) + gaussian(σ)`.
+Base.:+(r::AbstractVector, g::GaussianPosition) = GaussianPosition(g.σx, g.σy, g.σz, r .+ g.center)
+Base.:+(g::GaussianPosition, r::AbstractVector) = r + g
+
+_resolve_node_default(g::GaussianPosition) = Float64.(_resolve_node_default(g.center))
 
 function _resolve_node_value(g::GaussianPosition, param_values, rng)
     σx = _resolve_node_value(g.σx, param_values, rng)
     σy = _resolve_node_value(g.σy, param_values, rng)
     σz = _resolve_node_value(g.σz, param_values, rng)
-    return [σx, σy, σz] .* randn(rng, 3)
+    r0 = _resolve_node_value(g.center, param_values, rng)
+    return r0 .+ [σx, σy, σz] .* randn(rng, 3)
 end
 
 """
@@ -64,14 +73,15 @@ end
 _resolve_node_default(::MaxwellBoltzmann) = zeros(3)
 
 """
-    gaussian(σx, σy, σz) -> GaussianPosition
-    gaussian(σ)          -> GaussianPosition(σ, σ, σ)
+    gaussian(σx, σy, σz; center = zeros(3)) -> GaussianPosition
+    gaussian(σ; center = zeros(3))          -> GaussianPosition(σ, σ, σ, center)
 
-Construct a `GaussianPosition` sampler. Arguments may be `Number`,
-`Parameter`, or `ParametricExpression`.
+Construct a `GaussianPosition` sampler about `center`. Arguments may be `Number`,
+`Parameter`, or `ParametricExpression`. `r + gaussian(σ)` with a position `r`
+(e.g. `getposition(tweezer)`) is the same as `gaussian(σ; center = r)`.
 """
-gaussian(σx, σy, σz) = GaussianPosition(σx, σy, σz)
-gaussian(σ)          = GaussianPosition(σ)
+gaussian(σx, σy, σz; center = zeros(3)) = GaussianPosition(σx, σy, σz, center)
+gaussian(σ; center = zeros(3))          = GaussianPosition(σ, σ, σ, center)
 
 """
     maxwellboltzmann(; T) -> MaxwellBoltzmann

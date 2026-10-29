@@ -202,6 +202,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `process_tomography` for several atoms (product inputs {0, 1, +, +i}^⊗N), with an
+  optional leakage outcome |L⟩ per atom (`leakage = true`; the other atoms keep their
+  coherence), atoms flagged as lost per shot (`lost`), the qubit's rotating frame
+  (`frame`), spectator atoms traced out (`initial_state`), and `leakage` per basis
+  input in the result.
+- Beams of the `System` are `Switchable`: `On(beam)`, `Off(beam)` and `Pulse(beam, …)` switch
+  or shape a beam's light shift and dipole force, as `AmplRow` does for a `TweezerArray` spot.
+- Centred position sampler: `gaussian(σ; center)`, or `getposition(tweezer) + gaussian(σ)`;
+  the centre may hold `Parameter`s (pointing noise).
 - Beam-derived couplings between fine-structure manifolds (`FineManifold => FineManifold`,
   e.g. Yb-174 556 nm), with the `I = 0`, `F = J` angular factor.
 - `SimulationJob.system`: a job's private copy of the system it was compiled from.
@@ -219,6 +228,29 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `gethamiltonian` takes the trapping beams' light shifts at each atom's nominal
+  position (`x_init`, or its sampler's centre) instead of at every beam's peak: an atom
+  in one spot of an array no longer sees every spot's peak shift. Unchanged for an atom
+  at its tweezer's focus.
+- `process_tomography` runs every input with the same random draws (it drew afresh per
+  input), so Monte Carlo tomography no longer mixes sampling noise into the inversion;
+  trajectory results change. `input_states` are the per-atom inputs and `output_states`
+  the outputs reduced to the qubit (they were full-space states); Kraus operators come
+  from the eigendecomposition of the Choi matrix. With fewer than 4 shots per input
+  (density-matrix or coherent runs) the inputs run in parallel over the threads.
+- Semiclassical runs with plane-wave drives sub-step the radiation force by the drives'
+  couplings (off-diagonal Gershgorin radius of the driven rows), not by the span of those
+  rows' energies. A driven level far off resonance (a Zeeman partner at 100 G) set
+  332 sub-steps per 25 ns step where 2 suffice; its flow oscillates fast but with amplitude
+  (Ω/Δ)², so the trapezoid error, Ω²h², does not depend on Δ. A 556 nm imaging step ran
+  46× faster; Doppler cooling and the radiation tests are unchanged (4× finer sub-steps agree).
+- A `:constant` (staircase) pulse's step count is rounded up to a multiple of its sample
+  count (as for `downsample`), so every jump falls on a step boundary, and a read at a jump
+  takes the new sample despite rounding. Straddled or misread jumps had the density-matrix
+  controller refine to thousands of sub-steps: a composite clock pulse and the time-optimal
+  Rydberg gate ran 6–40x slower. A staircase also loses its first-order timing error
+  (a coherent run is exact at any `dt`); `dt` shrinks slightly and staircase results
+  change by that error.
 - Since 0.2.1, before this review: the Zeeman shift uses `μ_B` from the unit
   constants (numbers change in the last digits); `gethamiltonian` includes the
   trapping beams' light shifts.
