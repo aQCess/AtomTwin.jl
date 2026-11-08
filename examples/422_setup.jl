@@ -29,22 +29,24 @@ using Plots
 using JSON3
 
 # ── Physical constants ────────────────────────────────────────────────────────
-# From M. Peper et al., arXiv:2406.01482
+# From M. Peper et al., arXiv:2406.01482 (the |54.28, L=0, F=1/2⟩ gate state)
 
 const g_eff = 2.357                    # effective Rydberg g-factor
-const d_eff = 0.001071 * e * a0        # effective dipole moment
+const d_ryd = 0.002271 * e * a0        # reduced dipole ⟨r‖er‖³P₀⟩: Ω_R/2π = 2.5 MHz, as measured
 const C6    = 2π * 34 * (GHz * µm^6)  # van der Waals coefficient
 const k_ryd = [1, 0, 0]               # Rydberg beam along x (parallel to B)
 
 # ── Level definitions ─────────────────────────────────────────────────────────
 
-# ³P₀ nuclear-spin qubit (F=1/2, J=0 so electronic Zeeman vanishes)
-const metastable = HyperfineManifold(1//2, 0; label = "3P0",     g_F = -0.00067875)
+# ³P₀ nuclear-spin qubit (F=1/2, J=0 so electronic Zeeman vanishes). The term gives
+# the built-in ³P₀ polarizability: the 759 nm tweezers trap and light-shift the qubit.
+const metastable = HyperfineManifold(1//2, 0; label = "3P0", term = l"3P0", g_F = -0.00067875)
 const qubit0     = metastable[-1//2]   # |0⟩ = |mF = −½⟩
 const qubit1     = metastable[+1//2]   # |1⟩ = |mF = +½⟩
 
-# Effective 54.28 ³S₁ Rydberg manifold (F=1/2, g_F = g_eff)
-const rydberg = HyperfineManifold(1//2, 0; label = "54.28S1", g_F = g_eff)
+# Effective 54.28 ³S₁ Rydberg manifold (F=1/2, J=1, g_F = g_eff). It has no
+# polarizability model (α = 0, one warning); the tweezers are off during the gate.
+const rydberg = HyperfineManifold(1//2, 1; label = "54.28S1", g_F = g_eff)
 const r_level = rydberg[-1//2]         # |r⟩: resonantly driven sublevel
 const leakage = rydberg[1//2]
 
@@ -107,16 +109,26 @@ const ysep        = 10µm   # storage row separation (initial geometry)
 const ysep_gate   = 2µm    # gate separation (blockade regime)
 const P_ryd       = 20mW
 const w_ryd       = 12µm
-const Γ_ryd       = 1/(2π * 56µs)
-const pol_ryd     = [0.0, 1.0, 0.0]   # y-linear: equal σ⁺/σ⁻
+const Γ_ryd       = 1 / 56µs                      # Rydberg lifetime 56 µs
+const pol_ryd     = [0.0, 1.0, 0.0]               # y-linear: equal σ⁺/σ⁻
+const pol_σm      = ComplexF64[0, 1, -im] / √2    # pure σ⁻ about B (sigma_p_coupling = false)
 const B_vec       = [4.88G, 0.0, 0.0]
-const dt          = 0.005e-9            # simulation timestep
 
 # ── Derived quantities ────────────────────────────────────────────────────────
 
 const Δ_ryd  = -1//2 * g_eff * µB * norm(B_vec) / hbar
-const T_gate = 7.612 / (2π * 2.501MHz)
+
+# |1⟩ ↔ |r⟩ Rabi frequency at the beam centre: the beam's σ⁻ component (from its
+# intensity, polarization and d_ryd) times the pair's Clebsch–Gordan coefficient
+# ⟨½ +½; 1 −1 | ½ −½⟩ = √(2/3). `add_coupling!` with the beam builds the same.
+const Ω_R = let atom = Ytterbium171Atom(; levels = [metastable..., rydberg...])
+    beam = PlanarBeam(302nm, 2*P_ryd/(π*w_ryd^2), k_ryd, pol_ryd)
+    sqrt(2/3) * abs(rabi_frequencies(atom, metastable, rydberg, beam; q_axis = B_vec, d_red = d_ryd)[3])
+end
+
+const T_gate = 7.612 / Ω_R
 const T_move = 10µs/µm * (ysep - ysep_gate) + 1µs
+const dt     = T_gate / 1000   # output step; the solver's accuracy is set by `tol`
 
 # ── Parameter summary ─────────────────────────────────────────────────────────
 
@@ -130,6 +142,7 @@ let B_MHz      = g_eff * µB/h * norm(B_vec) * 1e-6
     @printf "  Row sep (storage/gate) : %.0f um / %.0f um\n"   ysep/µm ysep_gate/µm
     @printf "  Move duration          : %.1f us\n"             T_move/µs
     @printf "  Rydberg beam           : 302 nm, w=%.0f um, P=%.0f mW\n" w_ryd/µm P_ryd/mW
+    @printf "  Rabi freq |1>-|r>      : %.3f MHz\n"            Ω_R/(2π*1e6)
     @printf "  Zeeman splitting       : %.1f MHz  (B = %.2f G)\n" B_MHz norm(B_vec)*1e4
     @printf "  Laser detuning D_ryd   : %.1f MHz\n"            Δ_ryd/(2π*1e6)
     @printf "  VdW at gate sep        : %.0f MHz\n"            abs(V_blockade)/(2π*1e6)
@@ -143,15 +156,17 @@ end
 # Error sources are independently switchable for error budget analysis:
 #
 #   doppler_dephasing    — finite temperature: Maxwell-Boltzmann velocity sampling
-#   beam_inhomogeneity   — position-dependent Rabi freq (GaussianBeam vs PlanarBeam)
+#   beam_inhomogeneity   — position-dependent Rabi freq (12 µm waist vs uniform beam)
 #   spontaneous_decay    — Rydberg spontaneous emission at rate Γ_ryd
 #   finite_blockade      — distance-dependent VdW C6/r^6 (vs constant at ysep_gate)
 #   interpair_crosstalk  — include inter-column VdW interactions
 #   zeeman_dephasing     — Zeeman detunings on metastable and Rydberg manifolds
-#   sigma_p_coupling     — include σ⁺ and π Rabi components (off-resonant |0⟩ coupling)
+#   sigma_p_coupling     — linear polarization, so σ⁺ also couples |0⟩ off-resonantly
+#                          (otherwise pure σ⁻ light of the same σ⁻ intensity)
 #
 # y_start sets the initial row separation; use ysep for Bell state (atoms start
 # at storage positions) or ysep_gate for CZ gate (atoms start at gate position).
+# The Rydberg beam is centred on the gate rows.
 #
 # Returns: (sys, ryd, atoms, tweezer, T_gate, T_move)
 
@@ -184,6 +199,7 @@ function build_system(;
 
     # ── Step 2: system assembly ──────────────────────────────────────────────
     sys = System(atoms, [tweezer])
+    add_quantization_axis!(sys, B_vec)   # the beam's polarization is resolved about B
 
     for atom in atoms
         if zeeman_dephasing
@@ -217,18 +233,20 @@ function build_system(;
                             (r_level, r_level) => (r_level, r_level), C6)
     end
 
-    beam = if beam_inhomogeneity
-        GeneralGaussianBeam(302nm, w_ryd, w_ryd, P_ryd, k_ryd, pol_ryd)
-    else
-        PlanarBeam(302nm, 2*P_ryd/(π*w_ryd^2), k_ryd, pol_ryd)
-    end
+    # Linear polarization puts half the power in σ⁻; pure σ⁻ light at half the
+    # power drives |1⟩ ↔ |r⟩ identically, with no σ⁺ component.
+    pol, P = sigma_p_coupling ? (pol_ryd, P_ryd) : (pol_σm, P_ryd / 2)
+    # Without inhomogeneity, a 1 cm waist at the same peak intensity: the Doppler
+    # phase exp(ik·r) of a plane wave, but no photon recoil, which a PlanarBeam
+    # would add and a Gaussian beam does not model; the recoil is left out here.
+    w = beam_inhomogeneity ? w_ryd : 1e-2
+    r0 = [0.0, (y_start - ysep_gate) / 2, 0.0]   # midway between the gate rows
+    beam = GeneralGaussianBeam(302nm, w, w, P * (w / w_ryd)^2, k_ryd, pol; r0 = r0)
 
-    Ω_π, Ω_p, Ω_m = rabi_frequencies(beam; q_axis = B_vec, d_red = d_eff)
-    _Ω_π, _Ω_p, _Ω_m = sigma_p_coupling ? (Ω_π, Ω_p, Ω_m) : (0.0, 0.0, Ω_m)
-
-    ryd = vcat([add_coupling!(sys, atom, metastable => rydberg;
-                              beam = beam, Ω_π = _Ω_π, Ω_p = _Ω_p, Ω_m = _Ω_m,
-                              active = false)
+    # Rabi frequencies from the beam's field at each atom, resolved into π/σ± about
+    # B, with the Clebsch–Gordan coefficient of each sublevel pair
+    ryd = vcat([add_coupling!(sys, atom, metastable => rydberg, beam;
+                              d_red = d_ryd, active = false)
                 for atom in atoms]...)
 
     if spontaneous_decay
@@ -240,3 +258,12 @@ function build_system(;
     return (sys = sys, ryd = ryd, atoms = atoms, tweezer = tweezer,
             T_gate = T_gate, T_move = T_move)
 end
+
+# ── Rydberg pulse ─────────────────────────────────────────────────────────────
+# The time-optimal pulse, with the tweezers off as in the experiment: the 759 nm
+# light shifts ³P₀ by the trap depth (~14 MHz) but not the Rydberg state, which
+# would detune the gate.
+
+cz_pulse(ryd, tw) = [[AmplRow(tw, row, 0.0) for row in 1:2]...,
+                     Pulse(ryd, T_gate; amplitudes = ryd_amplitudes, interp = :piecewise_constant),
+                     [AmplRow(tw, row, 1.0) for row in 1:2]...]

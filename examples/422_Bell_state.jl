@@ -49,8 +49,8 @@ H(targets) = [RZ(targets, π/2)..., Pulse(sq[targets], T_pi/2), RZ(targets, π/2
 # X gate: π rotation around x
 X(targets) = [Pulse(sq[targets], T_pi)]
 
-# Time-optimal CZ followed by single-atom phase correction θ_cz
-CZ() = [Pulse(ryd, T_gate; amplitudes = ryd_amplitudes, interp = :piecewise_constant), RZ(1:4, θ_cz)...]
+# Time-optimal CZ (tweezers off) followed by single-atom phase correction θ_cz
+CZ() = [cz_pulse(ryd, tweezer)..., RZ(1:4, θ_cz)...]
 
 # ── Encoding sequence ─────────────────────────────────────────────────────────
 

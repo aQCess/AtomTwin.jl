@@ -199,6 +199,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   against the master equation, `Taylor(n)` through `compile`/`play`, exact
   `exp(−iHT)` and `exp(𝓛T)` references for two pinned numbers, the off-resonance
   Rabi value and period, AME2020 masses.
+- **`[[4,2,2]]` examples.** The Rydberg drive is derived from the beam
+  (`add_coupling!(…, beam; d_red)`, resolved about B): the hand-set Ω_σ⁻ was calibrated
+  to the |1⟩ ↔ |r⟩ Rabi frequency and then took its Clebsch–Gordan factor √(2/3) again,
+  so the gate ran at 2.04 MHz for 2.5 MHz (P_comp = 0.87 with every error off). The
+  Rydberg decay rate was `1/(2πτ)`, 2π too slow; it is `1/τ`. The Rydberg manifold has
+  `J = 1`; ³P₀ has its term, so the tweezers trap the qubit, and they are switched off
+  for the Rydberg pulse. The UV beam is centred on the gate rows, the uniform beam is a
+  1 cm-waist Gaussian (no photon recoil, as for the 12 µm beam), and `dt = T_gate/1000`.
 
 ### Added
 
