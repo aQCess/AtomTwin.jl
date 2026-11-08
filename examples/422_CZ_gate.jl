@@ -125,21 +125,21 @@ else
     _rows = Dict{String, Any}()
 
     # ── Ideal baseline (all error sources off) ────────────────────────────
-    (; sys, ryd) = build_system(; all_off...)
+    (; sys, ryd, tweezer) = build_system(; all_off...)
     seq = Sequence(dt; downsample = 10)
     @sequence seq begin
-        Pulse(ryd, T_gate; amplitudes = ryd_amplitudes, interp = :piecewise_constant)
+        cz_pulse(ryd, tweezer)
     end
     t0 = time(); print("  [ideal] "); _rows["ideal"] = _run_inputs(sys, seq, 1)
     @printf " (%.1fs)\n" (time()-t0)
 
     # ── One error source at a time ────────────────────────────────────────
     for (src, stochastic) in error_sources
-        local sys, ryd, seq
-        (; sys, ryd) = build_system(; merge(all_off, NamedTuple{(src,)}((true,)))...)
+        local sys, ryd, tweezer, seq
+        (; sys, ryd, tweezer) = build_system(; merge(all_off, NamedTuple{(src,)}((true,)))...)
         seq = Sequence(dt; downsample = 10)
         @sequence seq begin
-            Pulse(ryd, T_gate; amplitudes = ryd_amplitudes, interp = :piecewise_constant)
+            cz_pulse(ryd, tweezer)
         end
         shots_i = stochastic ? n_shots : 1
         cb = stochastic ? ((s, _) -> s % 100 == 0 && print(".")) : nothing
@@ -149,10 +149,10 @@ else
     end
 
     # ── All sources enabled ───────────────────────────────────────────────
-    (; sys, ryd) = build_system()
+    (; sys, ryd, tweezer) = build_system()
     seq = Sequence(dt; downsample = 10)
     @sequence seq begin
-        Pulse(ryd, T_gate; amplitudes = ryd_amplitudes, interp = :piecewise_constant)
+        cz_pulse(ryd, tweezer)
     end
     t0 = time(); print("  [total] ")
     _rows["total"] = _run_inputs(sys, seq, n_shots;
@@ -229,7 +229,7 @@ println("  co = off-diagonal comp. pop  (wrong comp. state),  lk = leakage outsi
 
 # ── Figure: pulse phase + Rydberg populations (full) ─────────────────────────
 
-(; sys, ryd, atoms) = build_system()
+(; sys, ryd, atoms, tweezer) = build_system()
 
 # Add Rydberg population detectors (resonant and leakage sublevels)
 for i in [1, 3]
@@ -239,7 +239,7 @@ end
 
 seq_fig = Sequence(dt; downsample = 10)
 @sequence seq_fig begin
-    Pulse(ryd, T_gate; amplitudes = ryd_amplitudes, interp = :piecewise_constant)
+    cz_pulse(ryd, tweezer)
 end
 
 gate_data = map(gate_cases) do (lbl, q1, q3)
