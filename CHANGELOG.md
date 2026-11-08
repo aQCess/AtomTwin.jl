@@ -207,6 +207,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `J = 1`; ³P₀ has its term, so the tweezers trap the qubit, and they are switched off
   for the Rydberg pulse. The UV beam is centred on the gate rows, the uniform beam is a
   1 cm-waist Gaussian (no photon recoil, as for the 12 µm beam), and `dt = T_gate/1000`.
+  The Bell example's post-selected fidelities are `mean(F)/mean(P_accept)`, not the
+  mean of per-shot ratios, which weighted a rejected (decayed) shot like an accepted one.
 
 ### Added
 
