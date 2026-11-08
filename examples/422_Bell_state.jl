@@ -146,8 +146,10 @@ println("\nFidelity summary (mean over $(length(F_raws)) shots)")
 println("-"^45)
 @printf "  Raw fidelity F(|Bell_L>)        : %.6f\n" mean(F_raws)
 @printf "  P_even  (Z-stabilizer accepted) : %.6f\n" mean(P_evens)
-@printf "  Post-selected fidelity          : %.6f\n" mean(F_raws ./ P_evens)
-@printf "  Full syndrome fidelity          : %.6f\n" mean(F_raws ./ code_pops)
+# Post-selected fidelity = P(accepted and correct) / P(accepted), each averaged over
+# shots: a per-shot ratio would weight a rejected (e.g. decayed) shot like an accepted one
+@printf "  Post-selected fidelity          : %.6f\n" mean(F_raws) / mean(P_evens)
+@printf "  Full syndrome fidelity          : %.6f\n" mean(F_raws) / mean(code_pops)
 
 # ── Atomic trajectory plot ────────────────────────────────────────────────────
 

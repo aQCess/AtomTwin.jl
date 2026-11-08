@@ -173,13 +173,12 @@ end
 # Section 4 (Application example) listings
 # ═════════════════════════════════════════════════════════════════════════════
 
-# ── lst:model — HyperfineManifold, atoms, beam, rabi_frequencies ──────────────
-@testset "app-listing-model: HyperfineManifold, maxwellboltzmann, GeneralGaussianBeam, rabi_frequencies" begin
+# ── lst:model — HyperfineManifold, atoms, beam ────────────────────────────────
+@testset "app-listing-model: HyperfineManifold, maxwellboltzmann, GeneralGaussianBeam" begin
     g_eff = 2.357
-    d_eff = 0.001071 * Units.e * a0   # elementary charge, not the level `e`
 
-    met     = HyperfineManifold(1//2, 0; label = "3P0",     g_F = -0.00067875)
-    rydberg = HyperfineManifold(1//2, 0; label = "54.28S1", g_F = g_eff)
+    met     = HyperfineManifold(1//2, 0; label = "3P0", term = l"3P0", g_F = -0.00067875)
+    rydberg = HyperfineManifold(1//2, 1; label = "54.28S1", g_F = g_eff)
     r_lvl, leak = rydberg[-1//2], rydberg[+1//2]
 
     atoms = [Ytterbium171Atom(; levels = [met..., rydberg...],
@@ -193,28 +192,24 @@ end
     B_vec   = [4.88Units.G, 0.0, 0.0]   # gauss, not a level
     beam    = GeneralGaussianBeam(302nm, w_ryd, w_ryd, P_ryd, k_ryd, pol_ryd)
 
-    Ω_π, Ω_p, Ω_m = rabi_frequencies(beam; q_axis = B_vec, d_red = d_eff)
-
     @test length(atoms) == 4
     @test r_lvl isa HyperfineLevel
     @test leak  isa HyperfineLevel
-    @test Ω_π   isa Number
-    @test Ω_p   isa Number
-    @test Ω_m   isa Number
+    @test beam  isa GeneralGaussianBeam
 end
 
 # ── lst:system — multi-atom system assembly ───────────────────────────────────
 @testset "app-listing-system: zeeman detunings, vdW interaction, manifold coupling, decay" begin
     g_eff = 2.357
-    d_eff = 0.001071 * Units.e * a0   # elementary charge, not the level `e`
+    d_ryd = 0.002271 * Units.e * a0   # elementary charge, not the level `e`
     C6    = 2π * 34 * (GHz * µm^6)
     B_mag = 4.88Units.G
 
-    met     = HyperfineManifold(1//2, 0; label = "3P0",     g_F = -0.00067875)
-    rydberg = HyperfineManifold(1//2, 0; label = "54.28S1", g_F = g_eff)
+    met     = HyperfineManifold(1//2, 0; label = "3P0", term = l"3P0", g_F = -0.00067875)
+    rydberg = HyperfineManifold(1//2, 1; label = "54.28S1", g_F = g_eff)
     r_lvl   = rydberg[-1//2]
     Δ_ryd   = -0.5 * g_eff * µB * B_mag / hbar
-    Γ_ryd   = 1 / (2π * 56µs)
+    Γ_ryd   = 1 / 56µs
 
     # two atoms: minimal blockade pair (paper uses four)
     atoms   = [Ytterbium171Atom(; levels = [met..., rydberg...],
@@ -225,18 +220,17 @@ end
     w_ryd = 12µm; P_ryd = 20mW; k_ryd = [1.0,0.0,0.0]; pol_ryd = [0.0,1.0,0.0]
     B_vec = [B_mag, 0.0, 0.0]
     beam  = GeneralGaussianBeam(302nm, w_ryd, w_ryd, P_ryd, k_ryd, pol_ryd)
-    Ω_π, Ω_p, Ω_m = rabi_frequencies(beam; q_axis = B_vec, d_red = d_eff)
 
     sys = System(atoms, [tweezer])
+    add_quantization_axis!(sys, B_vec)
     for atom in atoms
         add_zeeman_detunings!(sys, atom, met,     B = B_mag)
         add_zeeman_detunings!(sys, atom, rydberg, B = B_mag, delta = Δ_ryd)
     end
     add_vdwinteraction!(sys, (atoms[1], atoms[2]),
                         (r_lvl, r_lvl) => (r_lvl, r_lvl), C6)
-    ryd = vcat([add_coupling!(sys, atom, met => rydberg;
-                              beam = beam, Ω_π = Ω_π, Ω_p = Ω_p, Ω_m = Ω_m,
-                              active = false)
+    ryd = vcat([add_coupling!(sys, atom, met => rydberg, beam;
+                              d_red = d_ryd, active = false)
                 for atom in atoms]...)
     for atom in atoms
         add_decay!(sys, atom, rydberg => met, Γ_ryd)
@@ -301,15 +295,15 @@ end
 # ── lst:seq — @sequence with MoveRow and gate-helper instructions ─────────────
 @testset "app-listing-seq: @sequence with MoveRow builds successfully" begin
     g_eff = 2.357
-    d_eff = 0.001071 * Units.e * a0   # elementary charge, not the level `e`
+    d_ryd = 0.002271 * Units.e * a0   # elementary charge, not the level `e`
     C6    = 2π * 34 * (GHz * µm^6)
     B_mag = 4.88Units.G
 
-    met     = HyperfineManifold(1//2, 0; label = "3P0",     g_F = -0.00067875)
-    rydberg = HyperfineManifold(1//2, 0; label = "54.28S1", g_F = g_eff)
+    met     = HyperfineManifold(1//2, 0; label = "3P0", term = l"3P0", g_F = -0.00067875)
+    rydberg = HyperfineManifold(1//2, 1; label = "54.28S1", g_F = g_eff)
     r_lvl   = rydberg[-1//2]
     Δ_ryd   = -0.5 * g_eff * µB * B_mag / hbar
-    Γ_ryd   = 1 / (2π * 56µs)
+    Γ_ryd   = 1 / 56µs
 
     dy      = 10µm
     dy_gate = 2µm
@@ -339,9 +333,9 @@ end
     w_ryd = 12µm; P_ryd = 20mW; k_ryd = [1.0,0.0,0.0]; pol_ryd = [0.0,1.0,0.0]
     B_vec = [B_mag, 0.0, 0.0]
     beam  = GeneralGaussianBeam(302nm, w_ryd, w_ryd, P_ryd, k_ryd, pol_ryd)
-    Ω_π_v, Ω_p_v, Ω_m_v = rabi_frequencies(beam; q_axis = B_vec, d_red = d_eff)
 
     sys = System(atoms, [tweezer])
+    add_quantization_axis!(sys, B_vec)
     for atom in atoms
         add_zeeman_detunings!(sys, atom, met,     B = B_mag)
         add_zeeman_detunings!(sys, atom, rydberg, B = B_mag, delta = Δ_ryd)
@@ -350,9 +344,8 @@ end
                         (r_lvl, r_lvl) => (r_lvl, r_lvl), C6)
     add_vdwinteraction!(sys, (atoms[2], atoms[4]),
                         (r_lvl, r_lvl) => (r_lvl, r_lvl), C6)
-    ryd = vcat([add_coupling!(sys, atom, met => rydberg;
-                              beam = beam, Ω_π = Ω_π_v, Ω_p = Ω_p_v, Ω_m = Ω_m_v,
-                              active = false)
+    ryd = vcat([add_coupling!(sys, atom, met => rydberg, beam;
+                              d_red = d_ryd, active = false)
                 for atom in atoms]...)
     sq  = [add_coupling!(sys, atom, met[-1//2] => met[+1//2], Ω_sq; active = false)
            for atom in atoms]
@@ -376,7 +369,9 @@ end
         Wait(0.1µs)
         H_fn(1:4)
         MoveRow(tweezer, 1,  (dy - dy_gate) / µm * MHz, T_move; dt = 5dt_base)
+        AmplRow(tweezer, 1, 0); AmplRow(tweezer, 2, 0)
         CZ_fn()
+        AmplRow(tweezer, 1, 1); AmplRow(tweezer, 2, 1)
         X_fn(1:4)
         MoveRow(tweezer, 1, -(dy - dy_gate) / µm * MHz, T_move; dt = 5dt_base)
         X_fn(1:4)
