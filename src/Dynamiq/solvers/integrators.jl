@@ -154,11 +154,19 @@ end
 function _disc_span(diag, rad, rows)
     lo = Inf; hi = -Inf
     @inbounds for i in rows
+        (isfinite(diag[i]) && isfinite(rad[i])) || nonfinite_hamiltonian()
         lo = min(lo, diag[i] - rad[i])
         hi = max(hi, diag[i] + rad[i])
     end
     return (lo, hi)
 end
+
+# An Inf or NaN entry has no step that resolves it: the spectral bounds turn NaN
+# (an `InexactError` deep in the Chebyshev set-up) and the master equation's step
+# control refines without end. Fail where it is first seen, with the likely cause.
+@noinline nonfinite_hamiltonian() = throw(ArgumentError(
+    "the Hamiltonian has a non-finite (Inf or NaN) entry: check coupling " *
+    "strengths, detunings and pulse envelopes (e.g. a Rabi frequency computed as 0/0)"))
 
 """
     antihermitian_bound(terms; peak = false) -> Float64

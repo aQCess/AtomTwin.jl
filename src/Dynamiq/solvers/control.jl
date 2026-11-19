@@ -510,6 +510,14 @@ function strang_substeps!(dt::Float64,
                 r > rworst && (rworst = r)
                 _radiation_pair_end!(rp, ρ, modifiers, tmid, h)
             end
+            # Still non-finite at the finest step: no refinement resolves an Inf or
+            # NaN Hamiltonian, and committing the state would carry NaN forward
+            # while the next step's `k` escalates toward `2^20`.
+            isfinite(rworst) || throw(ArgumentError(
+                "the state is non-finite even at $(k) sub-step pairs per step: the " *
+                "Hamiltonian has an Inf or NaN entry (check coupling strengths, " *
+                "detunings and pulse envelopes), or the sequence step is far past " *
+                "the solver's stability limit"))
             # Committed whether or not it met `tol`. A silent miss is the failure
             # mode to avoid -- the run completes and looks plausible -- so warn
             # once.

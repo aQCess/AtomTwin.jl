@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Non-finite Hamiltonian.** An Inf or NaN drive (a Rabi frequency computed as 0/0,
+  say) sent the master equation's step control refining without end, and the
+  Chebyshev solvers into an `InexactError`. Every solver now stops at once with an
+  `ArgumentError` naming the likely cause.
 - **Density-matrix dephasing with signed amplitudes.** A diagonal jump over several
   levels, `L = Σ vₛ|s⟩⟨s|`, now damps a coherence at `½γ|vᵢ − vⱼ|²` and turns it at
   `γ Im(vᵢvⱼ*)`. The step used `|vᵢ||vⱼ|`, so a σz-type jump left the coherence

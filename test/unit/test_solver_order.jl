@@ -960,3 +960,19 @@ end
         @test abs(x_end(dt) - ref) < 0.2 * abs(ref) * dt / 400e-9
     end
 end
+
+@testset "Non-finite Hamiltonian fails fast" begin
+    # An Inf or NaN drive (e.g. a Rabi frequency computed as 0/0) once sent the
+    # master equation's step control refining without end, and the Chebyshev paths
+    # into an `InexactError`. Every solver must stop at once with an ArgumentError.
+    for Ω in (Inf, NaN), mode in (:dm, :sv, :mcwf)
+        g, e = Level("g"), Level("e")
+        atom = Atom(; levels = [g, e]); sys = System(atom)
+        c = add_coupling!(sys, atom, g => e, Ω; active = false)
+        add_decay!(sys, atom, e => g, 2π * 50e3)
+        seq = Sequence(5e-9); push!(seq, Pulse(c, 1e-6))
+        kw = mode === :dm ? (; density_matrix = true) : mode === :mcwf ? (; shots = 2) : (;)
+        t = @elapsed @test_throws ArgumentError play(sys, seq; initial_state = g, kw...)
+        @test t < 30
+    end
+end
