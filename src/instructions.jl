@@ -8,7 +8,9 @@ Describe low-level hardware actions as instruction types pulses, waits, on/off s
 Union of field-like or coupling objects that can be switched, pulsed,
 or otherwise controlled by the instruction layer. A beam of the `System` (its light
 shift and dipole force) is switched through its field amplitude, as `AmplRow` does
-for a `TweezerArray` spot: `On(beam)`, `Off(beam)`, `Pulse(beam, T; amplitudes)`.
+for a `TweezerArray` spot: `On(beam)`, `Off(beam)`, `Pulse(beam, T; amplitudes)`. As for a
+coupling, a `Pulse` leaves the beam off: follow it with `On(beam)` to keep a trap on.
+Any other beam is refused (switch the coupling it drives instead).
 """
 const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
 

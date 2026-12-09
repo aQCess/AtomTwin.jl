@@ -182,6 +182,19 @@ The step need not divide any instruction's duration: `stepgrid` adjusts it per
 instruction so every duration is realised exactly.
 """
 
+# `On`/`Off`/`Pulse` switch a beam through the job's copy of it, which exists only for
+# the System's beams (in `cache` by now): any other beam would switch a copy nothing reads.
+_switched(inst::Union{On, Off, Pulse}) = inst.couplings
+_switched(inst::Parallel) = mapreduce(_switched, vcat, inst.parts; init = Any[])
+_switched(::AbstractInstruction) = Any[]
+function _check_switched_beams(seq, cache)
+    for inst in seq, c in _switched(inst)
+        c isa AbstractBeam && !haskey(cache, c) && throw(ArgumentError(
+            "On/Off/Pulse switch a beam of the System (its light shift and force); this " *
+            "$(nameof(typeof(c))) is not one. To switch a drive, switch its coupling."))
+    end
+end
+
 function _derive_dt(seq::Sequence, fields;
                     integrator::Dynamiq.AbstractIntegrator = Dynamiq.Chebyshev())
     # `NoisyField` WRAPS a coupling rather than carrying `H` itself, so a plain
@@ -416,6 +429,7 @@ function compile(user_sys::System, seq::Sequence;
     Dynamiq.refresh_fields!(resolved_fields)
     derived_dt = seq.dt === nothing ? _derive_dt(seq, resolved_fields; integrator = integrator) : nothing
 
+    _check_switched_beams(seq, cache)
     for (i, inst) in enumerate(seq)
         # Resolve instruction if it contains deferred objects (using same cache)
         resolved_inst = resolve(inst, param_values; cache=cache, rng=rng)

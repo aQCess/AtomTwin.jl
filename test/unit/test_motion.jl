@@ -305,6 +305,19 @@ end
     @test -1e-9 > half > full / 2            # dark for the first µs: less than half the pull
 end
 
+@testset "On/Off/Pulse refuse a beam that is not the System's" begin
+    g, e = Level("g"), Level("e")
+    a = Atom(; levels = [g, e], x_init = zeros(3))
+    sys = System(a)
+    b = GaussianBeam(556e-9, 10e-6, 1e-3)           # drives a coupling only
+    add_coupling!(sys, a, g => e, 2π * 1e6; beam = b)
+    p = PlanarBeam(556e-9, 1.0, [1.0, 0, 0], [0.0, 1, 0])
+    for inst in (Off(b), On(p), Pulse(b, 1e-7), Parallel([Pulse(p, 1e-7)]))
+        seq = Sequence(1e-9); push!(seq, inst)
+        @test_throws ArgumentError play(sys, seq; initial_state = g, frozen = true)
+    end
+end
+
 @testset "plane-wave drives: quantised absorption, stimulated emission pushes back" begin
     # The Ehrenfest force of the plane-wave phase, integrated over the solver steps,
     # with one photon's momentum per MCWF emission cycle.
