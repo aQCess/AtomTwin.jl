@@ -214,6 +214,8 @@ end
     @test o1.detectors["P"] == v1
     # the solver is the one the job was compiled with
     @test_throws ArgumentError play(job, s; density_matrix = true)
+    @test_throws ArgumentError play(job, s; integrator = AtomTwin.Dynamiq.Taylor(4))
+    @test length(play(job, s; integrator = AtomTwin.Dynamiq.Chebyshev()).detectors["P"]) == length(v1)
 end
 
 @testset "a keyword that names no Parameter is an error" begin

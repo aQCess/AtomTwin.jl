@@ -201,6 +201,9 @@ function _play_shots(job::SimulationJob;
             "play: `density_matrix = $density_matrix`, but the job was compiled with " *
             "`density_matrix = $(job.state isa AbstractMatrix)`; compile again"))
     density_matrix = job.state isa AbstractMatrix
+    haskey(kwargs, :integrator) && kwargs[:integrator] != job.integrator && throw(ArgumentError(
+        "play: `integrator = $(kwargs[:integrator])`, but the job was compiled with " *
+        "`$(job.integrator)`; compile again"))
 
     if density_matrix && isempty(job.jumps)
         @warn """
