@@ -455,7 +455,7 @@ end
 # `Vector{AbstractBeam}`, and a generic `getproperty(b, :pol)` on an abstract `b`
 # inferred as `Any` turned every accumulation in `force` into a boxed allocation
 # (3.7 GiB per run of the sorting example).
-@inline _pol3(b::Union{GaussianBeam, GeneralGaussianBeam}) =
+@inline _pol3(b::Union{GaussianBeam, GeneralGaussianBeam, SuperGaussianBeam}) =
     @inbounds (b.pol[1], b.pol[2], b.pol[3])::NTuple{3,ComplexF64}
 @inline _pol3(b::PlanarBeam) = b.pol
 @inline _pol3(::AbstractBeam) = (1.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im)

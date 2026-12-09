@@ -32,7 +32,7 @@ using LinearAlgebra
 include("Dynamiq/Dynamiq.jl")
 
 # Import from Dynamiq submodule
-import .Dynamiq: GaussianBeam, GeneralGaussianBeam
+import .Dynamiq: GaussianBeam, GeneralGaussianBeam, SuperGaussianBeam
 using .Dynamiq: PlanarBeam
 using .Dynamiq: GlobalCoupling, PlanarCoupling, Detuning, Interaction, VdWInteraction, GaussianCoupling
 using .Dynamiq: Hamiltonian
@@ -83,7 +83,7 @@ include("Visualization.jl")
 include("tomography.jl")
 
 # Export beams and fields
-export GaussianBeam, GeneralGaussianBeam, PlanarBeam
+export GaussianBeam, GeneralGaussianBeam, SuperGaussianBeam, PlanarBeam
 export GlobalCoupling, PlanarCoupling, Detuning, Interaction, VdWInteraction, GaussianCoupling
 export StarkShiftAC
 
