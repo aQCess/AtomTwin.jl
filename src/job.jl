@@ -62,7 +62,7 @@ struct SimulationJob{S}
     tol::Float64             # target local relative error, forwarded to the propagator
     integrator::Dynamiq.AbstractIntegrator  # propagator backend, forwarded to the solver
     system::System           # the job's private copy of the System (nodes, atoms, specs)
-    parameter_names::Set{Symbol}  # every `Parameter` a `play` keyword may set
+    parameter_names::Set{Symbol}  # the `Parameter`s a replay may set (the system's, not the sequence's)
     param_values::Dict{Symbol, Any}  # the values the job was last given (compile, recompile!, play)
 end
 
@@ -109,9 +109,20 @@ end
 
 # A keyword that names no `Parameter` is a typo (`Omeg = …`, `delta` for `δ`): it used
 # to run the default silently, a flat line that looks like physics.
-function _check_parameter_names(known::Set{Symbol}, param_values)
+# A replay sets the system's parameters; a sequence's only at the value it was compiled
+# with (as `play(sys, seq; …)` passes it again for every shot after the first).
+_check_replay_names(job, new_values) = _check_parameter_names(job.parameter_names,
+    filter(kv -> !isequal(get(job.param_values, kv.first, missing), kv.second), new_values);
+    replay = true)
+
+function _check_parameter_names(known::Set{Symbol}, param_values; replay::Bool = false)
     unknown = setdiff(keys(param_values), known)
     isempty(unknown) && return nothing
+    replay && throw(ArgumentError(
+        "a compiled job cannot change $(join(sort!(collect(unknown)), ", ")): a replay " *
+        "re-resolves the system's parameters (" *
+        (isempty(known) ? "none" : join(sort!(collect(known)), ", ")) * ") but not the " *
+        "sequence's, which are fixed at `compile`; compile again"))
     throw(ArgumentError("unknown parameter(s) $(join(sort!(collect(unknown)), ", ")); " *
                         "the system and sequence define " *
                         (isempty(known) ? "none" : join(sort!(collect(known)), ", "))))
@@ -302,8 +313,12 @@ function compile(user_sys::System, seq::Sequence;
 
     isempty(seq) && throw(ArgumentError("compile: the sequence has no instructions"))
     param_values = _parameter_values(kwargs)
-    parameter_names = _parameter_names(user_sys, seq)
-    _check_parameter_names(parameter_names, param_values)
+    _check_parameter_names(_parameter_names(user_sys, seq), param_values)
+    # Instructions are resolved here only: a replay may set the system's parameters.
+    parameter_names, seq_names = Set{Symbol}(), Set{Symbol}()
+    _collect_parameters!(parameter_names, user_sys, Base.IdSet{Any}())
+    _collect_parameters!(seq_names, seq, Base.IdSet{Any}())
+    setdiff!(parameter_names, seq_names)
 
     # The job's own copy of the system. Every node's field, every atom and every
     # detector spec below is the copy's, so the shot-by-shot values written into
@@ -615,8 +630,8 @@ reinitializes atom velocities, resets the quantum state, and zeroes detector out
 Works on the job's own copy of the system (`job.system`); the `sys` argument of the
 two-argument form is accepted for compatibility and not read.
 
-Additional keyword arguments set parameter values (same as `compile`) and the job
-remembers them: a parameter not named keeps the value it was last given, by
+Additional keyword arguments set the system's parameter values (as `compile`; the
+sequence's are fixed at `compile`) and the job remembers them: a parameter not named keeps the value it was last given, by
 `compile`, `recompile!` or `play`, else its default. So `recompile!(job; Δ = x);
 play(job, sys)` and `play(job, sys; Δ = x)` are the same sweep step.
 
@@ -631,7 +646,7 @@ function recompile!(job::SimulationJob;
                     kwargs...)
 
     new_values = _parameter_values(kwargs)
-    _check_parameter_names(job.parameter_names, new_values)
+    _check_replay_names(job, new_values)
     param_values = merge!(job.param_values, new_values)
     sys = job.system
 

@@ -147,7 +147,8 @@ Run a compiled job -- the "compile once, play many" form of
 Every run starts clean, whatever ran before: every shot, the first included, is
 re-resolved with the keywords given (a parameter value, which the job then
 remembers, on top of the values it was last given by `compile`, `recompile!` or
-`play`; a fresh draw of every sampled quantity) and starts from `initial_state` if given (for this run only) or
+`play`; a fresh draw of every sampled quantity). The sequence's instructions are
+resolved once, at `compile`: a replay cannot change their `Parameter`s. Each run starts from `initial_state` if given (for this run only) or
 else the state the job was compiled with, with the detectors zeroed and every
 field in its declared switch state. The job is a snapshot of `sys` at `compile`
 (see [`compile`](@ref)); `sys` itself is not read.
@@ -192,7 +193,7 @@ function _play_shots(job::SimulationJob;
     @assert shots > 0 "shots must be positive"
     # The job remembers the values it is given (set here, before the threads copy it).
     new_values = _parameter_values(kwargs)
-    _check_parameter_names(job.parameter_names, new_values)
+    _check_replay_names(job, new_values)
     merge!(job.param_values, new_values)
     # The job knows what it was compiled as; a keyword that disagrees would have
     # run the other solver silently.
