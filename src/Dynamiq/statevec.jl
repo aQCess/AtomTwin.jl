@@ -310,7 +310,8 @@ import Base: *
 """
     coeff * op
 
-Scale the full operator (forward + reverse) by a scalar `coeff`.
+Scale the operator's rate by `coeff`: `forward` by `coeff`, the Hermitian-conjugate
+`reverse` by `conj(coeff)` (as `rescale!`), so the term stays Hermitian.
 """
 function *(coeff::Number, op::Op)
     # Scale both parts, keeping the split: a time coefficient still enters as
