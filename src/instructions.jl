@@ -146,6 +146,11 @@ mutable struct MoveCol <: AbstractInstruction
     downsample::Union{Int, Nothing}
 end
 
+# Integer deltas and amplitudes are numbers too; a `Parameter` passes through.
+_f64(x::Real) = Float64(x)
+_f64(x::AbstractVector{<:Real}) = Vector{Float64}(x)
+_f64(x) = x
+
 """
     MoveCol(tweezers, col, delta, duration; sweep = :min_jerk, dt = nothing, downsample = nothing)
 
@@ -154,7 +159,7 @@ number, `Parameter` or `ParametricExpression`.
 """
 MoveCol(ta::TweezerArray, col::Union{Integer, AbstractVector{<:Integer}}, delta, duration::Real;
         sweep=:min_jerk, dt=nothing, downsample=nothing) =
-    MoveCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), delta, Float64(duration), sweep, dt, downsample)
+    MoveCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), _f64(delta), Float64(duration), sweep, dt, downsample)
 
 """
     MoveRow(tweezers, rows, delta, duration; sweep = :min_jerk)
@@ -185,7 +190,7 @@ number, `Parameter` or `ParametricExpression`, as for [`MoveCol`](@ref).
 """
 MoveRow(ta::TweezerArray, row::Union{Integer, AbstractVector{<:Integer}}, delta, duration::Real;
         sweep=:min_jerk, dt=nothing, downsample=nothing) =
-    MoveRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), delta, Float64(duration), sweep, dt, downsample)
+    MoveRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), _f64(delta), Float64(duration), sweep, dt, downsample)
 
 """
     RampRow(tweezers, rows, final_amplitude, ramp_time)
@@ -212,7 +217,7 @@ Convenience constructor: `row` is one row index or a vector of them.
 """
 RampRow(ta::TweezerArray, row::Union{Integer, AbstractVector{<:Integer}}, final_amplitude, ramp_time::Real;
         dt=nothing, downsample=nothing) =
-    RampRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), final_amplitude, Float64(ramp_time), dt, downsample)
+    RampRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), _f64(final_amplitude), Float64(ramp_time), dt, downsample)
 
 """
     RampCol(tweezers, cols, final_amplitude, ramp_time)
@@ -239,7 +244,7 @@ Convenience constructor: `col` is one column index or a vector of them.
 """
 RampCol(ta::TweezerArray, col::Union{Integer, AbstractVector{<:Integer}}, final_amplitude, ramp_time::Real;
         dt=nothing, downsample=nothing) =
-    RampCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), final_amplitude, Float64(ramp_time), dt, downsample)
+    RampCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), _f64(final_amplitude), Float64(ramp_time), dt, downsample)
 
 """
     AmplCol(tweezers, col, ampl)

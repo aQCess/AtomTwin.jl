@@ -53,6 +53,8 @@ end
     end
     @test RampRow(tw, [1, 2], 0.5, 1).rows == RampCol(tw, [1, 2], 0.5, 1).cols == [1, 2]
     @test RampRow(tw, 1, 0.5, 1).ramp_time === 1.0
+    @test MoveRow(tw, 1, 100000, 1e-5).delta === MoveCol(tw, 1, 100000, 1e-5).delta === 1e5
+    @test RampRow(tw, 1, 1, 1e-5).final_amplitude === 1.0 && RampCol(tw, [1, 2], [1, 2], 1e-5).final_amplitude == [1.0, 2.0]
 end
 
 @testset "instantaneous instructions take no time; a Parallel part ends on time" begin
