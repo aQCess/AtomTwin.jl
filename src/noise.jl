@@ -256,6 +256,22 @@ function update_noise!(vals::Vector{ComplexF64}, tspan, global_offset, nf::Noisy
 end
 
 
+"""
+    AmplitudeModifier(nf::NoisyField, amplitude, tspan, duration) -> AmplitudeModifier
+
+Deprecated (removal in 0.3): `compile` now draws a pulse's noise itself, on every
+shot. This builds a modifier whose envelope is `amplitude` times one noise trace
+synthesised over `tspan`, drawn once.
+"""
+function Dynamiq.AmplitudeModifier(nf::NoisyField, amplitude::Vector{<:Number},
+                                  tspan::Vector{Float64}, duration::Real)
+    Base.depwarn("`AmplitudeModifier(::NoisyField, amplitude, tspan, duration)` is " *
+                 "deprecated and will be removed in AtomTwin 0.3; `compile` draws the " *
+                 "noise of a `Pulse` on a noisy coupling.", :AmplitudeModifier)
+    noisy_amplitude = amplitude .* generate_noise(tspan, nf.global_time_ref[], nf)
+    return AmplitudeModifier(nf, noisy_amplitude, duration; interp = :linear)
+end
+
 #=============================================================================
 UTILITY FUNCTIONS
 =============================================================================#

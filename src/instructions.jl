@@ -11,6 +11,9 @@ shift and dipole force) is switched through its field amplitude, as `AmplRow` do
 for a `TweezerArray` spot: `On(beam)`, `Off(beam)`, `Pulse(beam, T; amplitudes)`. As for a
 coupling, a `Pulse` leaves the beam off: follow it with `On(beam)` to keep a trap on.
 Any other beam is refused (switch the coupling it drives instead).
+
+!!! warning "Experimental"
+    Switching a `System` beam is new in 0.2.2 and may change in 0.2.3.
 """
 const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
 
@@ -20,7 +23,7 @@ const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoup
 Apply laser coupling for a fixed duration or with a shaped amplitude profile.
 
 # Fields
-- `couplings::Vector{Switchable}` – list of `Switchable` objects (e.g. `GlobalCoupling{NLevelAtom}`) to be modulated.
+- `couplings::Vector{Switchable}` – list of `Switchable` objects (e.g. `GlobalCoupling{NLevelAtom}`) to be modulated; a beam of the `System` (experimental, may change in 0.2.3) is left off afterwards.
 - `duration::Float64` – pulse duration in seconds. The compiled pulse will span exactly this duration.
 - `ampl::ComplexF64` – overall coupling strength (relative to the default). Can be complex. It scales the entire amplitude shape.
 - `amplitudes::Vector{ComplexF64}` – vector of complex amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
@@ -64,7 +67,8 @@ Pulse(coupling::Switchable, duration::Real; ampl=1.0, amplitudes=ComplexF64[], d
 
 Turn on one or more couplings.
 
-- `couplings` is a vector of `Switchable` objects to be switched on.
+- `couplings` is a vector of `Switchable` objects to be switched on. A beam of the
+  `System` may be one (experimental, may change in 0.2.3).
 """
 struct On <: AbstractInstruction
     couplings::Vector{Switchable}
@@ -87,7 +91,8 @@ On(couplings::AbstractVector{<:Switchable}; dt=nothing, downsample=nothing) =
 
 Turn off one or more couplings.
 
-- `couplings` is a vector of `Switchable` objects to be switched off.
+- `couplings` is a vector of `Switchable` objects to be switched off. A beam of the
+  `System` may be one (experimental, may change in 0.2.3).
 """
 struct Off <: AbstractInstruction
     couplings::Vector{Switchable}

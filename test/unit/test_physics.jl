@@ -1596,6 +1596,10 @@ end
     q = Sequence(1e-8); push!(q, Pulse(c2, 20e-6))
     run() = play(s2, q; initial_state = g, rng = MersenneTwister(7)).detectors["P_e"][end]
     @test run() == run()
+    # The old constructor still works, with a deprecation warning, until 0.3.
+    m = @test_deprecated AtomTwin.Dynamiq.AmplitudeModifier(c, fill(0.5 + 0im, 11),
+                                                           collect(range(0, 1e-6, 11)), 1e-6)
+    @test abs.(m.vals) ≈ fill(0.5, 11)
 end
 
 @testset "a symbolic operator materialises as the low-level operator does" begin
