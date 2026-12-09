@@ -915,7 +915,8 @@ end
                  rng = Xoshiro(3)).detectors["Pe"]
         ndims(p) == 1 ? p[end] : vec(p[end, :])
     end
-    for Ω in (0.1Γ, 0.3Γ, Γ), dt in (50 / Γ, 200 / Γ, nothing)
+    # Strong drives too: only the anti-Hermitian part limits the step.
+    for Ω in (0.1Γ, 0.3Γ, Γ, 30Γ, 100Γ), dt in (50 / Γ, 200 / Γ, nothing)
         ref = pe(Ω, 1e-8; shots = 1, dm = true)
         ps  = pe(Ω, dt; shots = 64, dm = false)
         m   = sum(ps) / 64
