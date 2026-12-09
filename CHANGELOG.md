@@ -59,7 +59,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Interactions.** `add_vdwinteraction!` read `transition` differently from
   `add_interaction!` (`(g,r) => (g,r)` built `|rr⟩⟨gg| + h.c.`), could not take two
   atoms with different level objects, and threw on its default `V_cap` for a
-  `Parameter` C6.
+  `Parameter` C6. `add_interaction!` with a complex strength built a non-Hermitian term.
 - **Angular factors.** The hyperfine dipole element fixed its sign pair by pair
   (stretched σ⁺ positive), which flipped the interference of two manifolds coupled
   to a shared one: the Rb D1 π–π Raman amplitude summed over F′ did not vanish.

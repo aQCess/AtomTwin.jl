@@ -224,7 +224,7 @@ function Op(b::Basis,
     forward, reverse = operator2(b, pair, transition1, transition2; kwargs...)
     # Apply rate as an overall prefactor
     forward = [(i, j, rate * v) for (i, j, v) in forward]
-    reverse = [(i, j, rate * u) for (i, j, u) in reverse]
+    reverse = [(i, j, conj(rate) * u) for (i, j, u) in reverse]   # reverse holds conj(v)
     return Op(forward, reverse, b.dim)
 end
 

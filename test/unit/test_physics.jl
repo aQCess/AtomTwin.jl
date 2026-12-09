@@ -1323,6 +1323,12 @@ end
     AtomTwin.Dynamiq.rescale!(H, cis(0.7))
     M = Matrix(AtomTwin.Dynamiq.sparse(H))
     @test M ≈ M'
+    # Two-atom terms: a complex interaction strength conjugates the reverse half too.
+    a1, a2 = Atom(; levels = [g, e]), Atom(; levels = [g, e])
+    s2 = System([a1, a2])
+    add_interaction!(s2, (a1, a2), (g, e) => (e, g), 2π * 1e6 * cis(0.7))
+    M2 = Matrix(gethamiltonian(s2))
+    @test M2 ≈ M2' && !iszero(M2)
 end
 
 @testset "add_vdwinteraction! reads `transition` as add_interaction! does" begin
