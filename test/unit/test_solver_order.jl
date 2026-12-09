@@ -978,4 +978,15 @@ end
         t = @elapsed @test_throws ArgumentError play(sys, seq; initial_state = g, kw...)
         @test t < 30
     end
+    # A NaN reaching the drive mid-pulse (Taylor has no spectral bounds), and an
+    # automatic step derived from a non-finite rate.
+    g, e = Level("g"), Level("e")
+    atom = Atom(; levels = [g, e]); sys = System(atom)
+    c = add_coupling!(sys, atom, g => e, 2π * 1e6; active = false)
+    seq = Sequence(5e-9); push!(seq, Pulse(c, 1e-6; amplitudes = [1, NaN, 1], interp = :constant))
+    @test_throws ArgumentError play(sys, seq; initial_state = g, integrator = AtomTwin.Dynamiq.Taylor(4))
+    sys2 = System(atom); c2 = add_coupling!(sys2, atom, g => e, NaN; active = false)
+    seq2 = Sequence(; tol = 1e-6); push!(seq2, Pulse(c2, 1e-6))
+    err = try play(sys2, seq2; initial_state = g); nothing; catch x; x; end
+    @test err isa ArgumentError && occursin("non-finite", err.msg)
 end

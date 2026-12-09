@@ -39,6 +39,7 @@ function suggested_dt(terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
                       tol::Float64, order::Int;
                       integrator::AbstractIntegrator = Chebyshev())
     nrm = gershgorin_bound(terms; peak = true)
+    isfinite(nrm) || nonfinite_hamiltonian()
     nrm <= 0 && return Inf
     # Spectrum-aware: a Hermitian operator takes a far larger step than an MCWF
     # effective Hamiltonian.
