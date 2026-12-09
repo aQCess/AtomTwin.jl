@@ -64,6 +64,17 @@ struct SimulationJob{S}
     system::System           # the job's private copy of the System (nodes, atoms, specs)
     parameter_names::Set{Symbol}  # the `Parameter`s a replay may set (the system's, not the sequence's)
     param_values::Dict{Symbol, Any}  # the values the job was last given (compile, recompile!, play)
+    noise_bases::Vector{Any}  # (modifier, noise-free envelope) of each noisy pulse, see `_draw_noise!`
+end
+
+# A noisy pulse's envelope is its noise-free envelope times a phase-noise trace drawn
+# from `rng`, on the pulse's own step grid: at `compile` and for every shot after.
+function _draw_noise!(noise_bases, rng)
+    for (mod, base) in noise_bases
+        Random.seed!(mod.field.rng, rand(rng, UInt))
+        n = length(base)
+        mod.vals .= base .* generate_noise(collect(range(0, mod.duration, n)), 0.0, mod.field)
+    end
 end
 
 # `play` keywords that reach `compile`/`recompile!` through `kwargs` and are not
@@ -609,13 +620,16 @@ function compile(user_sys::System, seq::Sequence;
     # ...and the atoms, for the same reason: shot 1 of a replayed job starts from
     # them (later shots re-`initialize!`).
     initial_atoms = [copy(a) for a in atoms]
+    noise_bases = Any[(m, copy(m.vals)) for ms in modifiers for m in ms
+                      if m isa AmplitudeModifier && m.field isa NoisyField]
+    _draw_noise!(noise_bases, rng)
 
     return SimulationJob(qstate, qstate === nothing ? nothing : copy(qstate),
                         atoms, resolved_beams, initial_beams, initial_atoms, resolved_fields,
                         n_auto_fields, resolved_jumps,
                         modifiers, boundary_modifiers, detectors, local_tspans,
                         detector_outputs, detector_grids, times, inst_ds, inst_dts, seq.tol,
-                        integrator, sys, parameter_names, param_values)
+                        integrator, sys, parameter_names, param_values, noise_bases)
 end
 
 
@@ -701,13 +715,7 @@ function recompile!(job::SimulationJob;
         _reset_activity!(node, f)
     end
 
-    # Regenerate noise in modifiers
-    for modifier_list in job.modifiers, mod in modifier_list
-        if mod isa AmplitudeModifier && mod.field isa NoisyField
-            Random.seed!(mod.field.rng, rand(rng, UInt))
-            update_noise!(mod.vals, job.times, 0.0, mod.field)
-        end
-    end
+    _draw_noise!(job.noise_bases, rng)
     
     _reset_run_state!(job)
     return job

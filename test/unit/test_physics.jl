@@ -1576,6 +1576,28 @@ end
     @test Pe < 0.75
 end
 
+@testset "a noisy pulse keeps its envelope on every shot, and shot 1 follows rng" begin
+    g, e = Level("g"), Level("e")
+    atom = Atom(; levels = [g, e]); sys = System(atom)
+    quiet = LaserPhaseNoiseModel(; bump_ampl = 0.0, powerlaw_ampl = 0.0)
+    c = add_coupling!(sys, atom, g => e, 2π * 1e6; noise = quiet, active = false)
+    add_detector!(sys, PopulationDetectorSpec(atom, e; name = "P_e"))
+    Pe(insts...; kw...) = (q = Sequence(1e-8; kw...); foreach(i -> push!(q, i), insts);
+        play(sys, q; initial_state = g, shots = 3, rng = MersenneTwister(1)).detectors["P_e"][end, :])
+    # Without noise every shot is the noiseless pulse (later shots once lost the
+    # amplitude and shape, and wrote past the pulse after a `Wait`).
+    @test Pe(Pulse(c, 0.5e-6; ampl = 0.5)) ≈ fill(0.5, 3) atol = 1e-9
+    @test Pe(Wait(2e-6), Pulse(c, 0.5e-6)) ≈ fill(1.0, 3) atol = 1e-9
+    @test all(≈(Pe(Pulse(c, 0.5e-6; amplitudes = [0, 1, 1, 0]); downsample = 10)[1]), Pe(Pulse(c, 0.5e-6; amplitudes = [0, 1, 1, 0]); downsample = 10))
+    # With noise, one rng gives one result, shot 1 included.
+    s2 = System(atom)
+    c2 = add_coupling!(s2, atom, g => e, 2π * 1e6; noise = LaserPhaseNoiseModel(), active = false)
+    add_detector!(s2, PopulationDetectorSpec(atom, e; name = "P_e"))
+    q = Sequence(1e-8); push!(q, Pulse(c2, 20e-6))
+    run() = play(s2, q; initial_state = g, rng = MersenneTwister(7)).detectors["P_e"][end]
+    @test run() == run()
+end
+
 @testset "a symbolic operator materialises as the low-level operator does" begin
     g, e = Level("g"), Level("e")
     a1, a2 = Atom(; levels = [g, e]), Atom(; levels = [g, e])

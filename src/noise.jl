@@ -257,42 +257,6 @@ end
 
 
 #=============================================================================
-INTEGRATION WITH AMPLITUDE MODIFIERS
-=============================================================================#
-
-"""
-    AmplitudeModifier(nf::NoisyField, amplitude, tspan, duration) -> AmplitudeModifier
-
-Construct an `AmplitudeModifier` for a noisy field.
-
-- Uses [`generate_noise`](@ref) to synthesize a complex-valued noise trace
-  over `tspan`.
-- Multiplies the base amplitude profile `amplitude` by the noise trace.
-- Returns an `AmplitudeModifier` acting on the underlying `nf.coupling`.
-
-This method is called during instruction compilation when a field is wrapped
-in a [`NoisyField`](@ref).
-"""
-function Dynamiq.AmplitudeModifier(nf::NoisyField, amplitude::Vector{<:Number},
-                                  tspan::Vector{Float64}, duration::Real)
-    global_time = nf.global_time_ref[]
-    noise_mod = generate_noise(tspan, global_time, nf)
-    noisy_amplitude = amplitude .* noise_mod
-    
-    # Keep the NoisyField itself as the modifier target, NOT nf.coupling: the
-    # per-shot regeneration hook in job.jl looks for `mod.field isa NoisyField`
-    # to redraw the noise trace each shot. Handing it the unwrapped coupling
-    # makes that check fail, so every shot reuses one trace and the trajectory
-    # average shows no damping at all.
-    #
-    # `:linear`, not the usual `:cubic`: a noise trace is a stochastic
-    # realisation synthesised at these very points, not a smooth function
-    # sampled from one. Cubic would invent structure between samples and can
-    # overshoot; linear passes through every drawn value.
-    return AmplitudeModifier(nf, noisy_amplitude, duration; interp = :linear)
-end
-
-#=============================================================================
 UTILITY FUNCTIONS
 =============================================================================#
 

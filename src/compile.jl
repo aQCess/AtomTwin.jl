@@ -393,15 +393,13 @@ function compile(atoms, inst::Pulse, dt; resolve_target = identity)
         prepend!(bmods, [_set_modifier(c, inst.ampl) for c in resolved_couplings])
         return AbstractModifier[], bmods, tsteps
     elseif isempty(inst.amplitudes)
-        # Constant amplitude, but at least one coupling is noisy: drive them all
-        # through a flat per-step envelope. Only NoisyField takes the 3-argument
-        # AmplitudeModifier (which is where the noise trace is synthesised);
-        # ordinary couplings take the 2-argument form.
-        tspan = collect(range(dt, inst.duration, tsteps))
-        flat  = fill(ComplexF64(inst.ampl), tsteps)
+        # Constant amplitude, but at least one coupling is noisy: a noisy coupling takes
+        # a flat per-step envelope, which the job multiplies by its noise trace
+        # (`_draw_noise!`); ordinary couplings stay constant.
+        flat  = fill(ComplexF64(inst.ampl), tsteps + 1)   # on the steps' edges, 0 … duration
         modifiers = AbstractModifier[
             c isa NoisyField ?
-                AmplitudeModifier(c, flat, tspan, inst.duration) :
+                AmplitudeModifier(c, copy(flat), inst.duration; interp = :linear) :   # noise: `_draw_noise!`
                 AmplitudeModifier(c, ComplexF64[inst.ampl, inst.ampl],
                                   inst.duration; interp = :constant)
             for c in resolved_couplings]
@@ -413,8 +411,15 @@ function compile(atoms, inst::Pulse, dt; resolve_target = identity)
         # modifier the user's own samples keeps the envelope's resolution a
         # property of the pulse rather than of whatever step the solver chose.
         scaled = ComplexF64.(inst.ampl .* inst.amplitudes)
+        # A noisy coupling takes the envelope on the step grid, as the constant case,
+        # for its noise trace to multiply (see `_draw_noise!`).
+        kind = _interp_kind(inst.interp)
+        stepped = noisy ? [Dynamiq.sample_at(scaled, inst.duration, t, kind)
+                           for t in range(0, inst.duration, tsteps + 1)] : scaled
         modifiers = AbstractModifier[
-            AmplitudeModifier(c, scaled, inst.duration; interp = _interp_kind(inst.interp))
+            c isa NoisyField ?
+                AmplitudeModifier(c, copy(stepped), inst.duration; interp = :linear) :
+                AmplitudeModifier(c, scaled, inst.duration; interp = kind)
             for c in resolved_couplings]
         return modifiers, bmods, tsteps
     end
