@@ -148,6 +148,7 @@ Define beam objects for producing forces on atoms or driving transitions between
 ```@docs
 AtomTwin.Dynamiq.GaussianBeam
 AtomTwin.Dynamiq.GeneralGaussianBeam
+AtomTwin.Dynamiq.SuperGaussianBeam
 AtomTwin.Dynamiq.PlanarBeam
 ```
 

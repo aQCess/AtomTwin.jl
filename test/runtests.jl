@@ -30,6 +30,10 @@ end
     include(joinpath(unit_dir, "test_physics.jl"))
 end
 
+@testset "SuperGaussianBeam" begin
+    include(joinpath(unit_dir, "test_supergaussian.jl"))
+end
+
 @testset "Motion" begin
     include(joinpath(unit_dir, "test_motion.jl"))
 end

@@ -216,6 +216,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SuperGaussianBeam` (experimental; may change in 0.2.3): a flat-top beam for shaped
+  addressing spots, a near-focus model; traps and drives couplings like the Gaussian beams.
 - `process_tomography` for several atoms (product inputs {0, 1, +, +i}^⊗N), with an
   optional leakage outcome |L⟩ per atom (`leakage = true`; the other atoms keep their
   coherence), atoms flagged as lost per shot (`lost`), the qubit's rotating frame

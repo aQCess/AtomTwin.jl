@@ -42,14 +42,23 @@ export base_atom
 
 export GaussianBeam
 export GeneralGaussianBeam
+export SuperGaussianBeam
 export PlanarBeam
 export getposition
 export getwavelength
 export getbeam
 
 include("geometry.jl")
+# The beam field functions are called on the elements of a `Vector{AbstractBeam}` in hot loops (`force`,
+# the light shifts). Inference union-splits such a call only while the function has at most `max_methods`
+# methods (default 3); beyond that it falls back to dynamic dispatch and boxes every result, which made
+# `force` allocate per beam once a fourth beam type (SuperGaussianBeam) existed. Raise the limit to 4.
+for f in (:getwavelength, :peak_intensity, :intensity, :dIdx, :Efield, :efield_vector, :efield_scalar, :dEdr)
+    @eval Base.Experimental.@max_methods 4 function $f end
+end
 include("geometry/planarbeam.jl")
 include("geometry/gaussianbeam.jl")
+include("geometry/supergaussianbeam.jl")
 
 #------------------------------------------------------------------------------
 # Quantum states
