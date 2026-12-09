@@ -616,11 +616,11 @@ function add_coupling!(
 ) where {M<:Union{HyperfineManifold, FineManifold}}
     ground, excited = level
     _check_e1_allowed(first(ground.levels), first(excited.levels))
-    # A concrete beam: couplings that follow its field at the atom.
-    beam isa AbstractBeam && return add_coupling!(system, atom, level; beam, q_axis, d_red, active, tol)
     noise === nothing || throw(ArgumentError(
         "add_coupling!: `noise` is not applied to a beam-derived coupling; give the " *
         "noise model without `beam`, or the beam without `noise`."))
+    # A concrete beam: couplings that follow its field at the atom.
+    beam isa AbstractBeam && return add_coupling!(system, atom, level; beam, q_axis, d_red, active, tol)
     # A parametric beam is resolved per shot (`BeamNode`), its Rabi frequencies at the
     # atom's initial position. (`@something`: the species' line data is looked up only
     # when no `d_red` is given.)

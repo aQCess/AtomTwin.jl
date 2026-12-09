@@ -224,7 +224,7 @@ function Op(b::Basis,
     forward, reverse = operator2(b, pair, transition1, transition2; kwargs...)
     # Apply rate as an overall prefactor
     forward = [(i, j, rate * v) for (i, j, v) in forward]
-    reverse = [(i, j, rate * u) for (i, j, u) in reverse]
+    reverse = [(i, j, conj(rate) * u) for (i, j, u) in reverse]   # reverse holds conj(v)
     return Op(forward, reverse, b.dim)
 end
 
@@ -310,7 +310,8 @@ import Base: *
 """
     coeff * op
 
-Scale the full operator (forward + reverse) by a scalar `coeff`.
+Scale the operator's rate by `coeff`: `forward` by `coeff`, the Hermitian-conjugate
+`reverse` by `conj(coeff)` (as `rescale!`), so the term stays Hermitian.
 """
 function *(coeff::Number, op::Op)
     # Scale both parts, keeping the split: a time coefficient still enters as

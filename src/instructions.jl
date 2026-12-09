@@ -8,7 +8,12 @@ Describe low-level hardware actions as instruction types pulses, waits, on/off s
 Union of field-like or coupling objects that can be switched, pulsed,
 or otherwise controlled by the instruction layer. A beam of the `System` (its light
 shift and dipole force) is switched through its field amplitude, as `AmplRow` does
-for a `TweezerArray` spot: `On(beam)`, `Off(beam)`, `Pulse(beam, T; amplitudes)`.
+for a `TweezerArray` spot: `On(beam)`, `Off(beam)`, `Pulse(beam, T; amplitudes)`. As for a
+coupling, a `Pulse` leaves the beam off: follow it with `On(beam)` to keep a trap on.
+Any other beam is refused (switch the coupling it drives instead).
+
+!!! warning "Experimental"
+    Switching a `System` beam is new in 0.2.2 and may change in 0.2.3.
 """
 const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
 
@@ -18,7 +23,7 @@ const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoup
 Apply laser coupling for a fixed duration or with a shaped amplitude profile.
 
 # Fields
-- `couplings::Vector{Switchable}` – list of `Switchable` objects (e.g. `GlobalCoupling{NLevelAtom}`) to be modulated.
+- `couplings::Vector{Switchable}` – list of `Switchable` objects (e.g. `GlobalCoupling{NLevelAtom}`) to be modulated; a beam of the `System` (experimental, may change in 0.2.3) is left off afterwards.
 - `duration::Float64` – pulse duration in seconds. The compiled pulse will span exactly this duration.
 - `ampl::ComplexF64` – overall coupling strength (relative to the default). Can be complex. It scales the entire amplitude shape.
 - `amplitudes::Vector{ComplexF64}` – vector of complex amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
@@ -62,7 +67,8 @@ Pulse(coupling::Switchable, duration::Real; ampl=1.0, amplitudes=ComplexF64[], d
 
 Turn on one or more couplings.
 
-- `couplings` is a vector of `Switchable` objects to be switched on.
+- `couplings` is a vector of `Switchable` objects to be switched on. A beam of the
+  `System` may be one (experimental, may change in 0.2.3).
 """
 struct On <: AbstractInstruction
     couplings::Vector{Switchable}
@@ -85,7 +91,8 @@ On(couplings::AbstractVector{<:Switchable}; dt=nothing, downsample=nothing) =
 
 Turn off one or more couplings.
 
-- `couplings` is a vector of `Switchable` objects to be switched off.
+- `couplings` is a vector of `Switchable` objects to be switched off. A beam of the
+  `System` may be one (experimental, may change in 0.2.3).
 """
 struct Off <: AbstractInstruction
     couplings::Vector{Switchable}
@@ -144,6 +151,11 @@ mutable struct MoveCol <: AbstractInstruction
     downsample::Union{Int, Nothing}
 end
 
+# Integer deltas and amplitudes are numbers too; a `Parameter` passes through.
+_f64(x::Real) = Float64(x)
+_f64(x::AbstractVector{<:Real}) = Vector{Float64}(x)
+_f64(x) = x
+
 """
     MoveCol(tweezers, col, delta, duration; sweep = :min_jerk, dt = nothing, downsample = nothing)
 
@@ -152,7 +164,7 @@ number, `Parameter` or `ParametricExpression`.
 """
 MoveCol(ta::TweezerArray, col::Union{Integer, AbstractVector{<:Integer}}, delta, duration::Real;
         sweep=:min_jerk, dt=nothing, downsample=nothing) =
-    MoveCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), delta, Float64(duration), sweep, dt, downsample)
+    MoveCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), _f64(delta), Float64(duration), sweep, dt, downsample)
 
 """
     MoveRow(tweezers, rows, delta, duration; sweep = :min_jerk)
@@ -183,7 +195,7 @@ number, `Parameter` or `ParametricExpression`, as for [`MoveCol`](@ref).
 """
 MoveRow(ta::TweezerArray, row::Union{Integer, AbstractVector{<:Integer}}, delta, duration::Real;
         sweep=:min_jerk, dt=nothing, downsample=nothing) =
-    MoveRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), delta, Float64(duration), sweep, dt, downsample)
+    MoveRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), _f64(delta), Float64(duration), sweep, dt, downsample)
 
 """
     RampRow(tweezers, rows, final_amplitude, ramp_time)
@@ -210,7 +222,7 @@ Convenience constructor: `row` is one row index or a vector of them.
 """
 RampRow(ta::TweezerArray, row::Union{Integer, AbstractVector{<:Integer}}, final_amplitude, ramp_time::Real;
         dt=nothing, downsample=nothing) =
-    RampRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), final_amplitude, Float64(ramp_time), dt, downsample)
+    RampRow(ta, row isa Integer ? [Int(row)] : collect(Int, row), _f64(final_amplitude), Float64(ramp_time), dt, downsample)
 
 """
     RampCol(tweezers, cols, final_amplitude, ramp_time)
@@ -237,7 +249,7 @@ Convenience constructor: `col` is one column index or a vector of them.
 """
 RampCol(ta::TweezerArray, col::Union{Integer, AbstractVector{<:Integer}}, final_amplitude, ramp_time::Real;
         dt=nothing, downsample=nothing) =
-    RampCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), final_amplitude, Float64(ramp_time), dt, downsample)
+    RampCol(ta, col isa Integer ? [Int(col)] : collect(Int, col), _f64(final_amplitude), Float64(ramp_time), dt, downsample)
 
 """
     AmplCol(tweezers, col, ampl)

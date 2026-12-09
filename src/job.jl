@@ -62,8 +62,19 @@ struct SimulationJob{S}
     tol::Float64             # target local relative error, forwarded to the propagator
     integrator::Dynamiq.AbstractIntegrator  # propagator backend, forwarded to the solver
     system::System           # the job's private copy of the System (nodes, atoms, specs)
-    parameter_names::Set{Symbol}  # every `Parameter` a `play` keyword may set
+    parameter_names::Set{Symbol}  # the `Parameter`s a replay may set (the system's, not the sequence's)
     param_values::Dict{Symbol, Any}  # the values the job was last given (compile, recompile!, play)
+    noise_bases::Vector{Any}  # (modifier, noise-free envelope) of each noisy pulse, see `_draw_noise!`
+end
+
+# A noisy pulse's envelope is its noise-free envelope times a phase-noise trace drawn
+# from `rng`, on the pulse's own step grid: at `compile` and for every shot after.
+function _draw_noise!(noise_bases, rng)
+    for (mod, base) in noise_bases
+        Random.seed!(mod.field.rng, rand(rng, UInt))
+        n = length(base)
+        mod.vals .= base .* generate_noise(collect(range(0, mod.duration, n)), 0.0, mod.field)
+    end
 end
 
 # `play` keywords that reach `compile`/`recompile!` through `kwargs` and are not
@@ -109,9 +120,20 @@ end
 
 # A keyword that names no `Parameter` is a typo (`Omeg = …`, `delta` for `δ`): it used
 # to run the default silently, a flat line that looks like physics.
-function _check_parameter_names(known::Set{Symbol}, param_values)
+# A replay sets the system's parameters; a sequence's only at the value it was compiled
+# with (as `play(sys, seq; …)` passes it again for every shot after the first).
+_check_replay_names(job, new_values) = _check_parameter_names(job.parameter_names,
+    filter(kv -> !isequal(get(job.param_values, kv.first, missing), kv.second), new_values);
+    replay = true)
+
+function _check_parameter_names(known::Set{Symbol}, param_values; replay::Bool = false)
     unknown = setdiff(keys(param_values), known)
     isempty(unknown) && return nothing
+    replay && throw(ArgumentError(
+        "a compiled job cannot change $(join(sort!(collect(unknown)), ", ")): a replay " *
+        "re-resolves the system's parameters (" *
+        (isempty(known) ? "none" : join(sort!(collect(known)), ", ")) * ") but not the " *
+        "sequence's, which are fixed at `compile`; compile again"))
     throw(ArgumentError("unknown parameter(s) $(join(sort!(collect(unknown)), ", ")); " *
                         "the system and sequence define " *
                         (isempty(known) ? "none" : join(sort!(collect(known)), ", "))))
@@ -181,6 +203,19 @@ The accuracy-derived step from `Dynamiq.suggested_dt` still applies where it is
 The step need not divide any instruction's duration: `stepgrid` adjusts it per
 instruction so every duration is realised exactly.
 """
+
+# `On`/`Off`/`Pulse` switch a beam through the job's copy of it, which exists only for
+# the System's beams (in `cache` by now): any other beam would switch a copy nothing reads.
+_switched(inst::Union{On, Off, Pulse}) = inst.couplings
+_switched(inst::Parallel) = mapreduce(_switched, vcat, inst.parts; init = Any[])
+_switched(::AbstractInstruction) = Any[]
+function _check_switched_beams(seq, cache)
+    for inst in seq, c in _switched(inst)
+        c isa AbstractBeam && !haskey(cache, c) && throw(ArgumentError(
+            "On/Off/Pulse switch a beam of the System (its light shift and force); this " *
+            "$(nameof(typeof(c))) is not one. To switch a drive, switch its coupling."))
+    end
+end
 
 function _derive_dt(seq::Sequence, fields;
                     integrator::Dynamiq.AbstractIntegrator = Dynamiq.Chebyshev())
@@ -289,8 +324,12 @@ function compile(user_sys::System, seq::Sequence;
 
     isempty(seq) && throw(ArgumentError("compile: the sequence has no instructions"))
     param_values = _parameter_values(kwargs)
-    parameter_names = _parameter_names(user_sys, seq)
-    _check_parameter_names(parameter_names, param_values)
+    _check_parameter_names(_parameter_names(user_sys, seq), param_values)
+    # Instructions are resolved here only: a replay may set the system's parameters.
+    parameter_names, seq_names = Set{Symbol}(), Set{Symbol}()
+    _collect_parameters!(parameter_names, user_sys, Base.IdSet{Any}())
+    _collect_parameters!(seq_names, seq, Base.IdSet{Any}())
+    setdiff!(parameter_names, seq_names)
 
     # The job's own copy of the system. Every node's field, every atom and every
     # detector spec below is the copy's, so the shot-by-shot values written into
@@ -416,6 +455,7 @@ function compile(user_sys::System, seq::Sequence;
     Dynamiq.refresh_fields!(resolved_fields)
     derived_dt = seq.dt === nothing ? _derive_dt(seq, resolved_fields; integrator = integrator) : nothing
 
+    _check_switched_beams(seq, cache)
     for (i, inst) in enumerate(seq)
         # Resolve instruction if it contains deferred objects (using same cache)
         resolved_inst = resolve(inst, param_values; cache=cache, rng=rng)
@@ -580,13 +620,16 @@ function compile(user_sys::System, seq::Sequence;
     # ...and the atoms, for the same reason: shot 1 of a replayed job starts from
     # them (later shots re-`initialize!`).
     initial_atoms = [copy(a) for a in atoms]
+    noise_bases = Any[(m, copy(m.vals)) for ms in modifiers for m in ms
+                      if m isa AmplitudeModifier && m.field isa NoisyField]
+    _draw_noise!(noise_bases, rng)
 
     return SimulationJob(qstate, qstate === nothing ? nothing : copy(qstate),
                         atoms, resolved_beams, initial_beams, initial_atoms, resolved_fields,
                         n_auto_fields, resolved_jumps,
                         modifiers, boundary_modifiers, detectors, local_tspans,
                         detector_outputs, detector_grids, times, inst_ds, inst_dts, seq.tol,
-                        integrator, sys, parameter_names, param_values)
+                        integrator, sys, parameter_names, param_values, noise_bases)
 end
 
 
@@ -601,8 +644,8 @@ reinitializes atom velocities, resets the quantum state, and zeroes detector out
 Works on the job's own copy of the system (`job.system`); the `sys` argument of the
 two-argument form is accepted for compatibility and not read.
 
-Additional keyword arguments set parameter values (same as `compile`) and the job
-remembers them: a parameter not named keeps the value it was last given, by
+Additional keyword arguments set the system's parameter values (as `compile`; the
+sequence's are fixed at `compile`) and the job remembers them: a parameter not named keeps the value it was last given, by
 `compile`, `recompile!` or `play`, else its default. So `recompile!(job; Δ = x);
 play(job, sys)` and `play(job, sys; Δ = x)` are the same sweep step.
 
@@ -617,7 +660,7 @@ function recompile!(job::SimulationJob;
                     kwargs...)
 
     new_values = _parameter_values(kwargs)
-    _check_parameter_names(job.parameter_names, new_values)
+    _check_replay_names(job, new_values)
     param_values = merge!(job.param_values, new_values)
     sys = job.system
 
@@ -672,13 +715,7 @@ function recompile!(job::SimulationJob;
         _reset_activity!(node, f)
     end
 
-    # Regenerate noise in modifiers
-    for modifier_list in job.modifiers, mod in modifier_list
-        if mod isa AmplitudeModifier && mod.field isa NoisyField
-            Random.seed!(mod.field.rng, rand(rng, UInt))
-            update_noise!(mod.vals, job.times, 0.0, mod.field)
-        end
-    end
+    _draw_noise!(job.noise_bases, rng)
     
     _reset_run_state!(job)
     return job

@@ -266,6 +266,7 @@ function tdse_semiclassical(psi::Vector{ComplexF64},
     h    = dt / nsub
     plan = plan_step(integrator, psi, h, spec; tol = tol)
     xbuf = [similar(a.x) for a in atoms]
+    radiation_eval!(rp, psi, 1.0)   # F at t₀ for the first step's drift
 
     # Each step is velocity Verlet split around the quantum step, so that every
     # quantity is evaluated at a consistent time:
@@ -959,6 +960,7 @@ function qme_semiclassical(rho::Matrix{ComplexF64},
     strang_reset!(ctl)
 
     xbuf = [similar(a.x) for a in atoms]
+    radiation_eval!(rp, rho, 1 / real(tr(rho)))   # F at t₀ for the first step's drift
 
     # Velocity Verlet split around the quantum step, as in `tdse_semiclassical`.
     # The dipole force weights each level's polarizability by its population, so

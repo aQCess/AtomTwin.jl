@@ -942,14 +942,15 @@ end
     g, e = Level("g"), Level("e")
     Γ, λ = 2π * 29e6, 399e-9
     Isat = AtomTwin.Units.hbar * (2π * AtomTwin.Units.c / λ)^3 * Γ / (12π * AtomTwin.Units.c^2)
-    function x_end(dt)
+    function x_end(dt; nseg = 1)
         a = Ytterbium174Atom(; levels = [g, e], x_init = zeros(3), v_init = zeros(3))
         s = System(a)
         b = PlanarBeam(λ, 40Isat, [1.0, 0, 0], [0.0, 1, 0])
         add_coupling!(s, a, g => e, Γ * sqrt(20); beam = b)
         add_decay!(s, a, e => g, Γ)
         add_detector!(s, MotionDetectorSpec(a; dims = [1], name = "x"))
-        q = Sequence(dt; tol = 1e-10); push!(q, Wait(400e-9))
+        q = Sequence(dt; tol = 1e-10)
+        for _ in 1:nseg; push!(q, Wait(400e-9 / nseg)); end
         play(s, q; initial_state = g, density_matrix = true).detectors["x"][end]
     end
     ref = x_end(0.5e-9)
@@ -959,6 +960,8 @@ end
     for dt in (16e-9, 4e-9)
         @test abs(x_end(dt) - ref) < 0.2 * abs(ref) * dt / 400e-9
     end
+    # Every instruction's first step drifts with the force too (it once drifted with 0).
+    @test x_end(8e-9; nseg = 10) ≈ x_end(8e-9) rtol = 1e-4
 end
 
 @testset "Non-finite Hamiltonian fails fast" begin
@@ -975,4 +978,15 @@ end
         t = @elapsed @test_throws ArgumentError play(sys, seq; initial_state = g, kw...)
         @test t < 30
     end
+    # A NaN reaching the drive mid-pulse (Taylor has no spectral bounds), and an
+    # automatic step derived from a non-finite rate.
+    g, e = Level("g"), Level("e")
+    atom = Atom(; levels = [g, e]); sys = System(atom)
+    c = add_coupling!(sys, atom, g => e, 2π * 1e6; active = false)
+    seq = Sequence(5e-9); push!(seq, Pulse(c, 1e-6; amplitudes = [1, NaN, 1], interp = :constant))
+    @test_throws ArgumentError play(sys, seq; initial_state = g, integrator = AtomTwin.Dynamiq.Taylor(4))
+    sys2 = System(atom); c2 = add_coupling!(sys2, atom, g => e, NaN; active = false)
+    seq2 = Sequence(; tol = 1e-6); push!(seq2, Pulse(c2, 1e-6))
+    err = try play(sys2, seq2; initial_state = g); nothing; catch x; x; end
+    @test err isa ArgumentError && occursin("non-finite", err.msg)
 end

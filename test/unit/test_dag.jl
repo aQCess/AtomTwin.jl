@@ -214,6 +214,21 @@ end
     @test o1.detectors["P"] == v1
     # the solver is the one the job was compiled with
     @test_throws ArgumentError play(job, s; density_matrix = true)
+    @test_throws ArgumentError play(job, s; integrator = AtomTwin.Dynamiq.Taylor(4))
+    @test length(play(job, s; integrator = AtomTwin.Dynamiq.Chebyshev()).detectors["P"]) == length(v1)
+end
+
+@testset "a replay cannot change a sequence's Parameter" begin
+    # Instructions are resolved at `compile` only; a replay keyword for one ran silently
+    # at the compile-time value.
+    tw = TweezerArray(λ = 759e-9, w0 = 0.7e-6, P_total = 1e-3, row_freqs = [0.0],
+                      col_freqs = [0.0], dx = 3e-12, dy = 3e-12)
+    a = Ytterbium171Atom(; levels = [Level("1S0")], x_init = zeros(3))
+    s = System([a], [tw])
+    q = Sequence(0.5e-6); push!(q, MoveCol(tw, 1, Parameter(:Δ, 0.0), 10e-6))
+    job = compile(s, q; Δ = 1e5)
+    @test_throws ArgumentError play(job, s; Δ = 2e5)
+    @test_throws ArgumentError recompile!(job; Δ = 2e5)
 end
 
 @testset "a keyword that names no Parameter is an error" begin

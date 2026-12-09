@@ -512,8 +512,17 @@ end
 """
     track_spectrum!(plan, terms; recenter = true) -> plan
 
-No-op for schemes that need no spectral bounds. See the `ChebyshevPlan` method.
+No-op for schemes that need no spectral bounds, except that a non-finite drive
+coefficient stops the run, as the Chebyshev bounds do. See the `ChebyshevPlan` method.
 """
+function track_spectrum!(plan::IntegratorPlan,
+                         terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}};
+                         recenter::Bool = true)
+    for (c, _) in terms
+        isfinite(c[]) || nonfinite_hamiltonian()
+    end
+    return plan
+end
 track_spectrum!(plan::IntegratorPlan, ::Any; recenter::Bool = true) = plan
 
 """

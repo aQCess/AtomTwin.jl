@@ -1323,6 +1323,12 @@ end
     AtomTwin.Dynamiq.rescale!(H, cis(0.7))
     M = Matrix(AtomTwin.Dynamiq.sparse(H))
     @test M ≈ M'
+    # Two-atom terms: a complex interaction strength conjugates the reverse half too.
+    a1, a2 = Atom(; levels = [g, e]), Atom(; levels = [g, e])
+    s2 = System([a1, a2])
+    add_interaction!(s2, (a1, a2), (g, e) => (e, g), 2π * 1e6 * cis(0.7))
+    M2 = Matrix(gethamiltonian(s2))
+    @test M2 ≈ M2' && !iszero(M2)
 end
 
 @testset "add_vdwinteraction! reads `transition` as add_interaction! does" begin
@@ -1453,6 +1459,7 @@ end
     ## noise is not silently dropped with a beam
     b = Atom(; levels = [g, e])
     @test_throws ArgumentError add_coupling!(System(b), b, g => e, 1.0; beam = pw, noise = LaserPhaseNoiseModel())
+    @test_throws ArgumentError add_coupling!(System(a), a, S => P, gb; d_red = 1e-29, noise = LaserPhaseNoiseModel())
     ## a parametric Gaussian beam carries its polarization
     rp = AtomTwin._resolve_beam_default(GaussianBeam(600e-9, Parameter(:w, 1e-6), 1e-3; pol = [0, 1, 0]))
     @test rp.pol ≈ ComplexF64[0, 1, 0]
@@ -1567,6 +1574,32 @@ end
     Pe = mean(out.detectors["P_e"][end, :])
     @test Pe ≈ 0.5 * (1 + exp(-Γ * T)) atol = 4 * 0.5 / sqrt(N)   # 0.58; the old synthesis gave 0.9
     @test Pe < 0.75
+end
+
+@testset "a noisy pulse keeps its envelope on every shot, and shot 1 follows rng" begin
+    g, e = Level("g"), Level("e")
+    atom = Atom(; levels = [g, e]); sys = System(atom)
+    quiet = LaserPhaseNoiseModel(; bump_ampl = 0.0, powerlaw_ampl = 0.0)
+    c = add_coupling!(sys, atom, g => e, 2π * 1e6; noise = quiet, active = false)
+    add_detector!(sys, PopulationDetectorSpec(atom, e; name = "P_e"))
+    Pe(insts...; kw...) = (q = Sequence(1e-8; kw...); foreach(i -> push!(q, i), insts);
+        play(sys, q; initial_state = g, shots = 3, rng = MersenneTwister(1)).detectors["P_e"][end, :])
+    # Without noise every shot is the noiseless pulse (later shots once lost the
+    # amplitude and shape, and wrote past the pulse after a `Wait`).
+    @test Pe(Pulse(c, 0.5e-6; ampl = 0.5)) ≈ fill(0.5, 3) atol = 1e-9
+    @test Pe(Wait(2e-6), Pulse(c, 0.5e-6)) ≈ fill(1.0, 3) atol = 1e-9
+    @test all(≈(Pe(Pulse(c, 0.5e-6; amplitudes = [0, 1, 1, 0]); downsample = 10)[1]), Pe(Pulse(c, 0.5e-6; amplitudes = [0, 1, 1, 0]); downsample = 10))
+    # With noise, one rng gives one result, shot 1 included.
+    s2 = System(atom)
+    c2 = add_coupling!(s2, atom, g => e, 2π * 1e6; noise = LaserPhaseNoiseModel(), active = false)
+    add_detector!(s2, PopulationDetectorSpec(atom, e; name = "P_e"))
+    q = Sequence(1e-8); push!(q, Pulse(c2, 20e-6))
+    run() = play(s2, q; initial_state = g, rng = MersenneTwister(7)).detectors["P_e"][end]
+    @test run() == run()
+    # The old constructor still works, with a deprecation warning, until 0.3.
+    m = @test_deprecated AtomTwin.Dynamiq.AmplitudeModifier(c, fill(0.5 + 0im, 11),
+                                                           collect(range(0, 1e-6, 11)), 1e-6)
+    @test abs.(m.vals) ≈ fill(0.5, 11)
 end
 
 @testset "a symbolic operator materialises as the low-level operator does" begin
