@@ -84,16 +84,9 @@ const _PLAY_KEYWORDS = (:shots, :savefinalstate, :frozen, :density_matrix, :para
 
 _parameter_values(kwargs) = Dict{Symbol,Any}(k => v for (k, v) in kwargs if !(k in _PLAY_KEYWORDS))
 
-# Every `Parameter` reachable from the system and the sequence, by name: the DAG
-# nodes' knobs (a `BeamRabiFrequency` reaches its parametric beam), the atoms'
+# Every `Parameter` reachable from an object (the system, the sequence), by name: the
+# DAG nodes' knobs (a `BeamRabiFrequency` reaches its parametric beam), the atoms'
 # `x_init`/`v_init`, the trapping beams, the quantization axis, the instructions.
-function _parameter_names(sys::System, seq::Sequence)
-    names, seen = Set{Symbol}(), Base.IdSet{Any}()
-    _collect_parameters!(names, sys, seen)
-    _collect_parameters!(names, seq, seen)
-    return names
-end
-
 _collect_parameters!(names, p::Parameter, seen) = (push!(names, p.name); nothing)
 _collect_parameters!(names, e::ParametricExpression, seen) =
     (foreach(a -> _collect_parameters!(names, a, seen), e.args); nothing)
@@ -324,11 +317,12 @@ function compile(user_sys::System, seq::Sequence;
 
     isempty(seq) && throw(ArgumentError("compile: the sequence has no instructions"))
     param_values = _parameter_values(kwargs)
-    _check_parameter_names(_parameter_names(user_sys, seq), param_values)
-    # Instructions are resolved here only: a replay may set the system's parameters.
+    # A keyword may name any Parameter of the system or the sequence; a replay only the
+    # system's, since instructions are resolved here only.
     parameter_names, seq_names = Set{Symbol}(), Set{Symbol}()
     _collect_parameters!(parameter_names, user_sys, Base.IdSet{Any}())
     _collect_parameters!(seq_names, seq, Base.IdSet{Any}())
+    _check_parameter_names(union(parameter_names, seq_names), param_values)
     setdiff!(parameter_names, seq_names)
 
     # The job's own copy of the system. Every node's field, every atom and every
