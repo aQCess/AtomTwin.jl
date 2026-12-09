@@ -1459,6 +1459,7 @@ end
     ## noise is not silently dropped with a beam
     b = Atom(; levels = [g, e])
     @test_throws ArgumentError add_coupling!(System(b), b, g => e, 1.0; beam = pw, noise = LaserPhaseNoiseModel())
+    @test_throws ArgumentError add_coupling!(System(a), a, S => P, gb; d_red = 1e-29, noise = LaserPhaseNoiseModel())
     ## a parametric Gaussian beam carries its polarization
     rp = AtomTwin._resolve_beam_default(GaussianBeam(600e-9, Parameter(:w, 1e-6), 1e-3; pol = [0, 1, 0]))
     @test rp.pol ≈ ComplexF64[0, 1, 0]
