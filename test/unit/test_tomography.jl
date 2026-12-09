@@ -61,3 +61,16 @@ end
                        leakage = true, lost = (out, s) -> (s == 1 && push!(seen, out.detectors["x"][end, 1, :]); [false]))
     @test length(seen) == 4 && all(==(seen[1]), seen)
 end
+
+@testset "process tomography: every input sees the same draws with the default rng" begin
+    g, e = Level("g"), Level("e")
+    b = Atom(; levels = [g, e], x_init = gaussian(1e-6))
+    s = System(b); add_detector!(s, MotionDetectorSpec(b; dims = 1:3, name = "x"))
+    w = Sequence(1e-9); push!(w, Wait(10e-9))
+    seen = Vector{Any}()
+    lk = ReentrantLock()
+    process_tomography(s, w, b, [g, e]; shots = 2, density_matrix = false,
+                       rng = Random.default_rng(), leakage = true,
+                       lost = (out, k) -> (k == 1 && lock(() -> push!(seen, out.detectors["x"][end, 1, :]), lk); [false]))
+    @test length(seen) == 4 && all(==(seen[1]), seen)
+end

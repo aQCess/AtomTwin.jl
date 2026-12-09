@@ -319,7 +319,9 @@ function process_tomography(sys, seq, atoms, levels; output_levels = levels, lea
         ρr
     end
 
-    master = something(rng, Random.Xoshiro(rand(Random.default_rng(), UInt)))
+    # Copied here, on the calling task: a task-local RNG copied inside each thread's
+    # task would give every input a different draw.
+    master = copy(something(rng, Random.Xoshiro(rand(Random.default_rng(), UInt))))
     saved_state = sys.state[]
     job = compile(sys, seq; initial_state = inputs[1], density_matrix = dm, rng = copy(master), kwargs...)
     # One trajectory is exact without jumps (a coherent run); with them it is one sample.
