@@ -271,14 +271,14 @@ SYMBOLIC OPERATORS
 
 Adjoint (dual) of a level or superposition, produced by `ℓ'`. A `Bra` only
 exists to be paired with a ket via the outer product `ket * bra`, which builds
-an [`Operator`](@ref); it carries the same coefficient dictionary as the
+an [`Operator`](@ref); it carries the conjugated coefficients of the
 underlying `Superposition`.
 """
 struct Bra
     coeffs::Dict{AbstractLevel, ComplexF64}
 end
 
-Base.adjoint(l::AbstractLevel) = Bra(_super(l).coeffs)
+Base.adjoint(l::AbstractLevel) = Bra(Dict(k => conj(c) for (k, c) in _super(l).coeffs))
 Base.adjoint(b::Bra) = Superposition(Dict(l => conj(c) for (l, c) in b.coeffs))
 
 """

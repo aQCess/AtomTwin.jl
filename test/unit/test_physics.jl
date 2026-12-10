@@ -1612,4 +1612,6 @@ end
     X = Matrix(AtomTwin.Dynamiq.sparse(AtomTwin.Op(AtomTwin.transition(g => e), s, a1)))
     s3 = System([a1, a2]); add_coupling!(s3, a1, g => e, 2.0)
     @test X + X' ≈ gethamiltonian(s3)
+    ψ = (g + im * e) / √2                                          # ψ * ψ' = |ψ⟩⟨ψ|
+    @test Matrix(AtomTwin.Dynamiq.sparse(AtomTwin.Op(ψ * ψ', s, a1))) ≈ (one(X) + im * X - im * X') / 2
 end
