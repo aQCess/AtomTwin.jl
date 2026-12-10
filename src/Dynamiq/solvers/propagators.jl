@@ -493,7 +493,8 @@ _dissipator_ws2(n::Int) = get_ws!(_DISS_WS2, n)
     jump!(psi, J, _prob, _psi1, _psi2, rng)
 
 Apply one randomly selected jump from `J` to `psi` in place, and return the
-`Jump` chosen. With several jumps, each is weighted by `‖Jₖ psi‖²`.
+`Jump` chosen. With several jumps, each is weighted by `|cₖ|² ‖Jₖ psi‖²`, `cₖ` its
+switch (`_coeff`).
 
 `psi` is projected but NOT renormalised -- the caller ([`mcwf_advance!`](@ref))
 does that. A jump of vanishing norm leaves `psi` untouched.
@@ -510,7 +511,7 @@ Base.@inline function jump!(psi::Vector{ComplexF64},
         for (j, jump) in enumerate(J)
             _psi1 .= psi
             mul!(jump.J, _psi1, _psi2)
-            _prob[j] = norm(_psi1)^2
+            _prob[j] = abs2(jump._coeff[]) * norm(_psi1)^2   # a switched-off jump never fires
         end
         jump = sample(rng, J, _prob)
     end
