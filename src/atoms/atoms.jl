@@ -271,8 +271,11 @@ function AtomWrapper{S}(; levels=nothing, x=nothing, v=nothing,
 
     pol = polarizabilities === nothing ? Dict{String, PolarizabilityModel}() :
           Dict{String, PolarizabilityModel}(termname(k) => v for (k, v) in polarizabilities)
-    return AtomWrapper{S}(inner, x_init, v_init, levels_vec, indices, I_used, pol)
+    return AtomWrapper{S}(inner, _init(x_init), _init(v_init), levels_vec, indices, I_used, pol)
 end
+
+_init(x::AbstractVector) = Vector{Float64}(x)   # `[0, 0, 0]` as well as a sampler
+_init(x) = x
 
 
 
