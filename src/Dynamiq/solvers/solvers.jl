@@ -413,7 +413,10 @@ function force(atom::A, beams::Vector{<:AbstractBeam}) where {A}
         G31 = G32 = G33 = 0.0 + 0.0im
         for b in beams
             if getwavelength(b) == λ
-                e, dE = _efield_dEdr(b, x_pos)
+                # Fused for a GaussianBeam; separately otherwise (a tuple returned by
+                # dynamic dispatch is boxed on Julia 1.11).
+                e, dE = b isa GaussianBeam ? _efield_dEdr(b, x_pos) :
+                                             (efield_scalar(b, x_pos), dEdr(b, x_pos))
                 p1, p2, p3 = _pol3(b)::NTuple{3,ComplexF64}
                 E1 += e * p1; E2 += e * p2; E3 += e * p3
                 G11 += dE[1] * p1; G12 += dE[1] * p2; G13 += dE[1] * p3
