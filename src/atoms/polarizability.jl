@@ -298,7 +298,10 @@ function _Gamma_sc_over_I(model::PolarizabilityModel, λ_nm::Real)
     for t in model.transitions
         ω0 = 2π * abs(t.freq_THz) * 1e12   # |ω₀|: a line below the state still
         Γ  = 2π * t.gamma_MHz     * 1e6    # scatters at its own resonance
-        Γsc_over_I += _calc_scattering_rate(ω0, Γ, ωL)
+        # Weighted by the line strength |f(J,J′)|/3 as α is (1 for a J = 0 → 1 line,
+        # the two-level case), so ħΓ_sc = (Γ/Δ)|U| holds line by line.
+        Γsc_over_I += abs(_line_strength_factor(model.J, t.J_f, t.freq_THz)) / 3 *
+                      _calc_scattering_rate(ω0, Γ, ωL)
     end
     return Γsc_over_I
 end

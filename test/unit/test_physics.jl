@@ -357,6 +357,12 @@ end
     yb  = Ytterbium171Atom(; levels = [Level("1S0")])
     got = scattering_rate_per_Wcm2(yb, "3P0", λ)
     @test isapprox(got, ref; rtol = 1e-10)
+    # J = ½: the D lines weighted 2/3 and 1/3 (Grimm et al., Eq. 19)
+    rb = Rubidium87Atom(); d = AtomTwin._model_for(rb, "5S1/2").transitions
+    ω = 2π * c / 790e-9; ω1, ω2 = (2π * 1e12) .* (d[1].freq_THz, d[2].freq_THz)
+    Γ1, Γ2 = (2π * 1e6) .* (d[1].gamma_MHz, d[2].gamma_MHz)
+    grimm = π * c^2 / (2hbar) * (2Γ2^2 / ω2^3 / (ω2 - ω)^2 + Γ1^2 / ω1^3 / (ω1 - ω)^2) * 1e4
+    @test scattering_rate_per_Wcm2(rb, "5S1/2", 790.0) ≈ grimm rtol = 0.02
 end
 
 # ── Alkali D-line polarizability: line strength vs natural linewidth ───────────
