@@ -212,8 +212,8 @@ _polarizability_models(a::AbstractAtom) = getpolarizabilitymodels(a)
 #------------------------------------------------------------------------------
 
 """
-    AtomWrapper{S}(; levels=nothing, x=zeros(3), v=zeros(3),
-                    x_init=nothing, v_init=nothing, 
+    AtomWrapper{S}(; levels=nothing, x=nothing, v=nothing,
+                    x_init=x, v_init=v,
                     mass=nothing, polarizabilities=nothing,
                     I=nothing)
 
@@ -221,13 +221,15 @@ Construct a parametric atomic species wrapper of type `S`, e.g.
 `AtomWrapper{:Ytterbium171}()`.
 
 Defaults for `mass` and `I` are taken from `ATOM_DEFAULTS` if not provided
-explicitly; a species with no entry there must be given both. `polarizabilities` — a `Dict` from term (`"1P1"` or `l"1P1"`) to
+explicitly; a species with no entry there must be given both. `x`, `v` are the
+starting position and velocity, shorthand for `x_init`, `v_init` (which also take a
+sampler). `polarizabilities` — a `Dict` from term (`"1P1"` or `l"1P1"`) to
 [`PolarizabilityModel`](@ref) — adds models for states the species does not ship
 and overrides those it does, for this atom only; levels match them by term as
 usual.
 """
-function AtomWrapper{S}(; levels=nothing, x=zeros(3), v=zeros(3), 
-                         x_init=nothing, v_init=nothing,
+function AtomWrapper{S}(; levels=nothing, x=nothing, v=nothing,
+                         x_init=x, v_init=v,
                          mass=nothing, I=nothing, polarizabilities=nothing) where S
     
     defaults = get(ATOM_DEFAULTS, S, nothing)
@@ -259,8 +261,8 @@ function AtomWrapper{S}(; levels=nothing, x=zeros(3), v=zeros(3),
     nlevels = levels === nothing ? 1 : length(levels)
 
     inner = NLevelAtom(nlevels;
-                       x = Vector{Float64}(x),
-                       v = Vector{Float64}(v),
+                       x = Vector{Float64}(something(x, zeros(3))),
+                       v = Vector{Float64}(something(v, zeros(3))),
                        m = m,
                        alphas = Dict{Float64, Vector{Float64}}(),  # Empty - filled by initspeciesdata!
                        lambdas = Dict{Pair{Int,Int},Float64}())
