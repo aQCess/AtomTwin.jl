@@ -127,8 +127,8 @@ end
     SetModifier{F} <: AbstractBoundaryModifier
 
 Sets a coupling/field amplitude to a fixed value at the start of an instruction
-(`begin_instruction!`). Used by `compile(::Pulse)` for constant-amplitude pulses
-and by `compile(::On)`.
+(`begin_instruction!`). Used by `lower(::Pulse)` for constant-amplitude pulses
+and by `lower(::On)`.
 """
 struct SetModifier{F} <: AbstractBoundaryModifier
     field::F
@@ -143,7 +143,7 @@ begin_instruction!(m::SetModifier{<:Union{Base.RefValue{ComplexF64}, Envelope}})
     ResetModifier{F} <: AbstractBoundaryModifier
 
 Zeros a coupling/field amplitude at the end of an instruction (`end_instruction!`).
-Used by `compile(::Pulse)` and `compile(::Off)`. Never appears in the solver loop.
+Used by `lower(::Pulse)` and `lower(::Off)`. Never appears in the solver loop.
 """
 struct ResetModifier{F} <: AbstractBoundaryModifier
     field::F

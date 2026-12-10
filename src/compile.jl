@@ -85,11 +85,11 @@ function ramp(beams, amplitudes_final, ramp_time, dt)
 end
 
 #-----------------------------------------------------------------------------
-# Compile: common contract
+# Lowering: common contract
 #-----------------------------------------------------------------------------
 
 """
-    compile(atoms, inst, dt; resolve_target = identity) -> (modifiers, boundary_modifiers, n_steps)
+    lower(atoms, inst, dt; resolve_target = identity) -> (modifiers, boundary_modifiers, n_steps)
 
 Lower an inert instruction spec `inst` into concrete modifiers and a step count.
 
@@ -100,13 +100,16 @@ Lower an inert instruction spec `inst` into concrete modifiers and a step count.
 `begin_instruction!(m)` fires on each boundary modifier before `evolve!`;
 `end_instruction!(m)` fires after. This keeps coupling set/reset out of the inner loop.
 """
-function compile(atoms, inst, dt; resolve_target = identity)
+function lower(atoms, inst, dt; resolve_target = identity)
     throw(ArgumentError(
-        "No compile method for instruction type $(typeof(inst)). " *
+        "No lowering for instruction type $(typeof(inst)). " *
         "Supported types: Wait, Pulse, On, Off, Parallel, MoveRow, MoveCol, " *
         "RampRow, RampCol, AmplRow, AmplCol, FreqRow, FreqCol."
     ))
 end
+
+# The name this had before 0.2.3; `compile` is the System-level entry point.
+compile(atoms::AbstractVector, inst::AbstractInstruction, dt; kwargs...) = lower(atoms, inst, dt; kwargs...)
 
 const _NO_BMODS = AbstractBoundaryModifier[]
 
@@ -186,12 +189,12 @@ function _staircase_samples(p::Parallel)
 end
 
 """
-    compile(atoms, inst::MoveRow, dt; resolve_target = identity)
+    lower(atoms, inst::MoveRow, dt; resolve_target = identity)
 
 Lower a `MoveRow` instruction into position modifiers that move tweezers
 in the specified rows along `y` according to the chosen sweep profile.
 """
-function compile(atoms, inst::MoveRow, dt; resolve_target = identity)
+function lower(atoms, inst::MoveRow, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     Δy = ta.dy * inst.delta
     displacement = [0.0, Δy, 0.0]
@@ -200,12 +203,12 @@ function compile(atoms, inst::MoveRow, dt; resolve_target = identity)
 end
 
 """
-    compile(atoms, inst::MoveCol, dt; resolve_target = identity)
+    lower(atoms, inst::MoveCol, dt; resolve_target = identity)
 
 Lower a `MoveCol` instruction into position modifiers that move tweezers
 in the specified columns along `x` according to the chosen sweep profile.
 """
-function compile(atoms, inst::MoveCol, dt; resolve_target = identity)
+function lower(atoms, inst::MoveCol, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     Δx = ta.dx * inst.delta
     displacement = [Δx, 0.0, 0.0]
@@ -214,12 +217,12 @@ function compile(atoms, inst::MoveCol, dt; resolve_target = identity)
 end
 
 """
-    compile(atoms, inst::Wait, dt; resolve_target = identity)
+    lower(atoms, inst::Wait, dt; resolve_target = identity)
 
 Lower a `Wait` instruction into an idle time segment. No modifiers are
 produced.
 """
-function compile(atoms, inst::Wait, dt; resolve_target=identity)
+function lower(atoms, inst::Wait, dt; resolve_target=identity)
     tsteps, _ = stepgrid(inst.duration, dt)
     return AbstractModifier[], _NO_BMODS, tsteps
 end
@@ -229,12 +232,12 @@ end
 #-----------------------------------------------------------------------------
 
 """
-    compile(atoms, inst::RampRow, dt; resolve_target = identity)
+    lower(atoms, inst::RampRow, dt; resolve_target = identity)
 
 Lower a `RampRow` instruction into amplitude modifiers that linearly ramp
 the amplitudes of tweezers in the selected columns over `inst.ramp_time`.
 """
-function compile(atoms, inst::RampRow, dt; resolve_target = identity)
+function lower(atoms, inst::RampRow, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     targets = _line_targets(inst.final_amplitude, inst.rows)
     beams, finals = AbstractBeam[], Float64[]
@@ -261,12 +264,12 @@ function _line_targets(final, lines)
 end
 
 """
-    compile(atoms, inst::RampCol, dt; resolve_target = identity)
+    lower(atoms, inst::RampCol, dt; resolve_target = identity)
 
 Lower a `RampCol` instruction into amplitude modifiers that linearly ramp
 the amplitudes of tweezers in the selected columns over `inst.ramp_time`.
 """
-function compile(atoms, inst::RampCol, dt; resolve_target = identity)
+function lower(atoms, inst::RampCol, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     targets = _line_targets(inst.final_amplitude, inst.cols)
     beams, finals = AbstractBeam[], Float64[]
@@ -282,13 +285,13 @@ function compile(atoms, inst::RampCol, dt; resolve_target = identity)
 end
 
 """
-    compile(atoms, inst::AmplCol, dt; resolve_target = identity)
+    lower(atoms, inst::AmplCol, dt; resolve_target = identity)
 
 Lower an `AmplCol` instruction into boundary modifiers that set the amplitude of
 every tweezer in the column at the instruction's start, enforcing row–column
 factorization. Takes no time.
 """
-function compile(atoms, inst::AmplCol, dt; resolve_target = identity)
+function lower(atoms, inst::AmplCol, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     ta.col_amplitudes[inst.col] = inst.ampl
     col = inst.col
@@ -299,13 +302,13 @@ function compile(atoms, inst::AmplCol, dt; resolve_target = identity)
 end
 
 """
-    compile(atoms, inst::AmplRow, dt; resolve_target = identity)
+    lower(atoms, inst::AmplRow, dt; resolve_target = identity)
 
 Lower an `AmplRow` instruction into boundary modifiers that set the amplitude of
 every tweezer in the row at the instruction's start, enforcing row–column
 factorization. Takes no time.
 """
-function compile(atoms, inst::AmplRow, dt; resolve_target = identity)
+function lower(atoms, inst::AmplRow, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     ta.row_amplitudes[inst.row] = inst.ampl
     row = inst.row
@@ -316,13 +319,13 @@ function compile(atoms, inst::AmplRow, dt; resolve_target = identity)
 end
 
 """
-    compile(atoms, inst::FreqCol, dt; resolve_target = identity)
+    lower(atoms, inst::FreqCol, dt; resolve_target = identity)
 
 Lower a `FreqCol` instruction into boundary modifiers that set the position of
 every beam in the column from its new frequency, `r0 + dx·freq` along `x`. Takes
 no time.
 """
-function compile(atoms, inst::FreqCol, dt; resolve_target = identity)
+function lower(atoms, inst::FreqCol, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     ta.col_freqs[inst.col] = inst.freq            # keep the array's bookkeeping current
     x = ta.r0[1] + ta.dx * inst.freq
@@ -332,13 +335,13 @@ function compile(atoms, inst::FreqCol, dt; resolve_target = identity)
 end
 
 """
-    compile(atoms, inst::FreqRow, dt; resolve_target = identity)
+    lower(atoms, inst::FreqRow, dt; resolve_target = identity)
 
 Lower a `FreqRow` instruction into boundary modifiers that set the position of
 every beam in the row from its new frequency, `r0 + dy·freq` along `y`. Takes no
 time.
 """
-function compile(atoms, inst::FreqRow, dt; resolve_target = identity)
+function lower(atoms, inst::FreqRow, dt; resolve_target = identity)
     ta = resolve_target(inst.tweezers)
     ta.row_freqs[inst.row] = inst.freq            # keep the array's bookkeeping current
     y = ta.r0[2] + ta.dy * inst.freq
@@ -366,7 +369,7 @@ _reset_modifier(c) = ResetModifier(Dynamiq.envelope(c))
 _set_modifier(c, val) = SetModifier(Dynamiq.envelope(c), ComplexF64(val))
 
 """
-    compile(atoms, inst::Pulse, dt; resolve_target = identity)
+    lower(atoms, inst::Pulse, dt; resolve_target = identity)
 
 Constant-amplitude pulse: no inner-loop modifiers; boundary SetModifier turns on
 the coupling before `evolve!` and ResetModifier zeros it after.
@@ -374,7 +377,7 @@ the coupling before `evolve!` and ResetModifier zeros it after.
 Shaped-amplitude pulse: AmplitudeModifiers run in the solver loop; a ResetModifier
 at the boundary zeros the field after the instruction completes.
 """
-function compile(atoms, inst::Pulse, dt; resolve_target = identity)
+function lower(atoms, inst::Pulse, dt; resolve_target = identity)
     resolved_couplings = [resolve_target(c) for c in inst.couplings]
     _check_real_detuning(resolved_couplings, inst)
     tsteps, dt = stepgrid(inst.duration, dt)
@@ -440,32 +443,32 @@ function _check_real_detuning(targets, inst::Pulse)
 end
 
 """
-    compile(atoms, inst::On, dt; resolve_target = identity)
+    lower(atoms, inst::On, dt; resolve_target = identity)
 
 Turn on couplings at the instruction boundary (SetModifier). No inner-loop
 modifiers and no steps: the switch takes no time. The amplitude persists until
 explicitly turned off.
 """
-function compile(atoms, inst::On, dt; resolve_target = identity)
+function lower(atoms, inst::On, dt; resolve_target = identity)
     resolved_couplings = [resolve_target(c) for c in inst.couplings]
     bmods = AbstractBoundaryModifier[_set_modifier(c, 1.0) for c in resolved_couplings]
     return AbstractModifier[], bmods, 0
 end
 
 """
-    compile(atoms, inst::Off, dt; resolve_target = identity)
+    lower(atoms, inst::Off, dt; resolve_target = identity)
 
 Zero coupling amplitudes at the instruction boundary (ResetModifier). No
 inner-loop modifiers and no steps: the switch takes no time.
 """
-function compile(atoms, inst::Off, dt; resolve_target = identity)
+function lower(atoms, inst::Off, dt; resolve_target = identity)
     resolved_couplings = [resolve_target(c) for c in inst.couplings]
     bmods = AbstractBoundaryModifier[_reset_modifier(c) for c in resolved_couplings]
     return AbstractModifier[], bmods, 0
 end
 
 """
-    compile(atoms, inst::Parallel, dt; resolve_target = identity)
+    lower(atoms, inst::Parallel, dt; resolve_target = identity)
 
 Compile several instructions to execute in parallel over a common time
 interval equal to the longest part. A move or ramp shorter than the whole holds
@@ -473,10 +476,10 @@ its final value, as the beam physically would; a pulse (or an `Off`) shorter tha
 the whole ends at its own duration: each envelope its `ResetModifier` would zero
 at the end of the instruction is gated off from that time ([`GateModifier`](@ref)).
 """
-function compile(atoms, inst::Parallel, dt; resolve_target = identity)
+function lower(atoms, inst::Parallel, dt; resolve_target = identity)
     isempty(inst.parts) && return (AbstractModifier[], _NO_BMODS, 0)
     compiled = map(inst.parts) do subinst
-        compile(atoms, subinst, dt; resolve_target = resolve_target)
+        lower(atoms, subinst, dt; resolve_target = resolve_target)
     end
     all_mods  = AbstractModifier[m for (mods, _, _) in compiled for m in mods]
     all_bmods = AbstractBoundaryModifier[b for (_, bmods, _) in compiled for b in bmods]
