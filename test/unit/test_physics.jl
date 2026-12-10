@@ -1496,9 +1496,11 @@ end
     P1 = FineManifold(1; label = "3P1", term = l"3P1")
     a171, a174 = Ytterbium171Atom(; levels = [P1...]), Ytterbium174Atom(; levels = [P1...])
     b = GaussianBeam(520e-9, 1e-6, 1e-3)
-    AtomTwin._init_species_data!(a171, a171.inner, [b]); AtomTwin._init_species_data!(a174, a174.inner, [b])
+    AtomTwin._init_species_data!(a171, a171.inner, [b]; tensor_pairs = :fit)
+    AtomTwin._init_species_data!(a174, a174.inner, [b]; tensor_pairs = :fit)
     λ = AtomTwin.getwavelength(b)
     @test a171.inner.alpha[λ] ≈ a174.inner.alpha[λ]
+    @test get(a171.inner.alpha_off, λ, nothing) ≈ a174.inner.alpha_off[λ]   # pol ⟂ axis mixes Δm = ±2
     @test a171.inner.alpha[λ][1] != a171.inner.alpha[λ][2]                 # the tensor part is there
 end
 

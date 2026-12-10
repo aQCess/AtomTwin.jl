@@ -567,13 +567,14 @@ function _init_species_data!(a::AtomWrapper, inner::NLevelAtom, beams;
             "shift differs between them, but α is cached per wavelength. Give them a " *
             "common polarization, or separate them in wavelength.")
         ε = first(εs)
-        Tcache = Dict{Tuple{String,Rational{Int}},Tuple{Float64,Matrix{ComplexF64}}}()
+        Tcache = Dict{Tuple{String,Rational{Int},Rational{Int}},Tuple{Float64,Matrix{ComplexF64}}}()
         vals = zeros(ComplexF64, length(pairs))
         for (p, (i, j, F, mi, mj)) in enumerate(pairs)
             key = _level_term(a.levels[i])
             haskey(models, key) || continue
-            α2, T = get!(Tcache, (key, F)) do
-                (_alpha2_si(models[key], λ * 1e9; F = F, I = a.I), _tensor_operator(F, ε))
+            I = a.levels[i] isa FineLevel ? 0//1 : a.I     # the I = 0 picture, as on the diagonal
+            α2, T = get!(Tcache, (key, F, I)) do
+                (_alpha2_si(models[key], λ * 1e9; F = F, I = I), _tensor_operator(F, ε))
             end
             α2 == 0.0 && continue
             push!(mixable, p)
