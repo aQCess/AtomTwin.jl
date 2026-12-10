@@ -1229,6 +1229,10 @@ end
     ## The positional form used to fall back to a GlobalCoupling: no profile, no Doppler phase.
     pos = add_coupling!(System(yb), yb, g => e, 2π * 1e6, 0.0, 0.0; beam = beam)
     @test all(c -> c isa AtomTwin.Dynamiq.GaussianCoupling, pos)
+    ## So does the sublevel form, and with `noise` it gives a NoisyField.
+    sub(; kw...) = only(add_coupling!(System(yb), yb, g.levels[1] => e.levels[2], 2π * 1e6, 0.0, 0.0; kw...))
+    @test sub(; beam) isa AtomTwin.Dynamiq.GaussianCoupling
+    @test sub(; noise = LaserPhaseNoiseModel()) isa NoisyField
     ## An explicit Ω is the Rabi frequency at the focus; an atom off-centre sees the profile.
     lg, le = Level("g"), Level("e")
     a   = Atom(; levels = [lg, le], x_init = [2.5e-6, 0.0, 0.0])

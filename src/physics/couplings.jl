@@ -766,10 +766,8 @@ Add a selection-rule–aware electric-dipole coupling between two specific
 sublevels `g` and `e`.
 
 The effective Rabi frequency `Ω` is computed via
-`compute_coupling_strength(g, e, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)`. If
-`abs(Ω) < tol`, no coupling is added and an empty `GlobalCoupling[]`
-vector is returned. Otherwise, a single coupling is created via
-`_add_coupling!` and returned in a one-element `GlobalCoupling` array.
+`compute_coupling_strength(g, e, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)`, as for the manifold form.
+Returns the created coupling in a one-element vector, empty if `abs(Ω) < tol`.
 """
 function add_coupling!(
     system, atom::AbstractAtom,
@@ -777,10 +775,7 @@ function add_coupling!(
     Ω_π, Ω_σ⁺, Ω_σ⁻; beam=nothing, noise=nothing, active=true, tol=1e-10
 )
     g, e = level
-    Ω = compute_coupling_strength(g, e, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
-    Ω isa Number && abs(Ω) < tol && return GlobalCoupling[]
-    coupling = _add_coupling!(system, atom, g=>e, Ω; beam=beam, noise=noise, active=active)
-    return isnothing(coupling) ? GlobalCoupling[] : GlobalCoupling[coupling]
+    _add_couplings(system, atom, (g,), (e,), Ω_π, Ω_σ⁺, Ω_σ⁻, noise, active, tol; beam=beam)
 end
 
 """
