@@ -24,11 +24,12 @@ function Op(O::Operator, sys::System, atom::AbstractAtom)
     acc = Dict{Tuple{Int,Int}, ComplexF64}()
     for ((ketlvl, bralvl), c) in O.terms
         # A term key is (ket-level => bra-level). Either endpoint may itself be a
-        # Superposition; expand both into level→coefficient contributions.
+        # Superposition; expand both into level→coefficient contributions (the bra's
+        # conjugated).
         for (lk, ck) in _super(ketlvl).coeffs, (lb, cb) in _super(bralvl).coeffs
             i = _basis_index_of_level(atom, lk)
             j = _basis_index_of_level(atom, lb)
-            coeff = c * ck * cb
+            coeff = c * ck * conj(cb)
             for (r, s) in _local_outer_indices(sys, atom, i, j)
                 key = (r, s)
                 acc[key] = get(acc, key, complex(0.0)) + coeff

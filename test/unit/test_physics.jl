@@ -1627,4 +1627,5 @@ end
     @test X + X' ≈ gethamiltonian(s3)
     ψ = (g + im * e) / √2                                          # ψ * ψ' = |ψ⟩⟨ψ|
     @test Matrix(AtomTwin.Dynamiq.sparse(AtomTwin.Op(ψ * ψ', s, a1))) ≈ (one(X) + im * X - im * X') / 2
+    @test Matrix(AtomTwin.Dynamiq.sparse(AtomTwin.Op(AtomTwin.projector(ψ), s, a1))) ≈ (one(X) + im * X - im * X') / 2
 end

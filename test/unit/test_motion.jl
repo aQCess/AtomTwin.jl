@@ -168,6 +168,7 @@ end
         @test play(s, q).detectors["r"][1, :] ≈ [3e-6, 1e-8]
         @test play(s, q; savefinalstate = true).final_states == [nothing]   # no quantum state
     end
+    @test Atom(; levels = [Level("g")], v = [0, 1, 0]).v_init == [0.0, 1.0, 0.0]
 end
 
 @testset "emission recoil: ħk per photon, along the dipole pattern" begin
