@@ -348,43 +348,6 @@ Return the `idx`-th DAG node in `sys.nodes`.
 Base.getindex(sys::System, idx::Int) = sys.nodes[idx]
 
 """
-    is_quantum(sys::System) -> Bool
-
-Return `true` if `sys` contains any quantum field objects (instances of
-`Dynamiq.AbstractField`) in its node outputs.
-
-This is used to distinguish purely classical configurations from
-fully quantum or semiclassical systems.
-"""
-is_quantum(sys::System) = any(n -> node_output(n) isa Dynamiq.AbstractField, sys.nodes)
-
-"""
-    is_classical(sys::System) -> Bool
-
-Return `true` if `sys` has no initial quantum state (`initial_state` empty), so
-that `play` without one simulates the atomic motion only.
-"""
-is_classical(sys::System) = isempty(sys.initial_state)
-
-"""
-    has_beams(sys::System) -> Bool
-
-Return `true` if `sys` has any associated `AbstractBeam` objects.
-"""
-has_beams(sys::System) = !isempty(sys.beams)
-
-"""
-    is_semiclassical(sys::System) -> Bool
-
-Return `true` if `sys` combines quantum fields with optical tweezers.
-
-A semiclassical system is one where `is_quantum(sys)` is true and
-`beams` is non-empty, corresponding to quantum internal dynamics
-coupled to classical external potentials.
-"""
-is_semiclassical(sys::System) = is_quantum(sys) && has_beams(sys)
-
-"""
     Base.copy(sys::System) -> System
 
 An independent copy of `sys`: its atoms, beams, nodes (with their compiled

@@ -72,13 +72,7 @@ function add_zeeman_detunings!(system, atom::AbstractAtom, manifold::AbstractMan
     detunings = Detuning[]
 
     for level in manifold
-        if manifold isa HyperfineManifold
-            zeeman_coeff = Float64(level.mF) * zeeman_g(atom, level) * BOHR_MAGNETON_RAD_S_TESLA
-        elseif manifold isa FineManifold
-            zeeman_coeff = Float64(level.mJ) * zeeman_g(atom, level) * BOHR_MAGNETON_RAD_S_TESLA
-        else
-            error("add_zeeman_detunings!: no Zeeman term is defined for a $(typeof(manifold))")
-        end
+        zeeman_coeff = Float64(_mproj(level)) * zeeman_g(atom, level) * BOHR_MAGNETON_RAD_S_TESLA
 
         # Physical detuning for this level: delta - zeeman_coeff * B
         # Using Parameter arithmetic when B or delta is a Parameter

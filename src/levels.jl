@@ -405,7 +405,6 @@ struct HyperfineManifold <: AbstractManifold
 end
 
 
-Base.length(h::HyperfineManifold) = length(h.levels)
 
 
 """
@@ -447,7 +446,7 @@ struct FineManifold <: AbstractManifold
     end
 end
 
-Base.length(f::FineManifold) = length(f.levels)
+Base.length(m::AbstractManifold) = length(m.levels)
 
 
 """
@@ -462,6 +461,5 @@ Base.getindex(f::FineManifold, mJ::Integer) = getindex(f, Rational{Int}(mJ))
 
 """Iterator interface for manifolds (allows `for level in manifold`)"""
 Base.iterate(m::AbstractManifold, state=1) = state > length(m.levels) ? nothing : (m.levels[state], state + 1)
-Base.iterate(m::FineManifold, state=1) = state > length(m.levels) ? nothing : (m.levels[state], state + 1)
 
 
