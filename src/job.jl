@@ -656,16 +656,8 @@ function recompile!(job::SimulationJob;
     _check_replay_names(job, new_values)
     param_values = merge!(job.param_values, new_values)
     sys = job.system
-
-    # Phase 0: restore trapping beams to their compile-time state. Inner-loop
-    # modifiers (Move/Position/Amplitude) mutate beam.r0/_coeff in place; without
-    # this the displacement/amplitude from one shot carries into the next (e.g. a
-    # MoveCol would step the tweezer an extra `delta` every trajectory).
-    for k in eachindex(job.initial_beams)
-        restore_beam!(job.beams[k], job.initial_beams[k])
-    end
-
     sorted_nodes = _topological_sort(sys.nodes)
+    _reset_shot!(job, sorted_nodes)
 
     # Phase 1: recompile BeamNodes and the quantization axis first (a sampled axis
     # reaches the beam-derived couplings through the axis node, see
@@ -698,19 +690,16 @@ function recompile!(job::SimulationJob;
         _refresh_auto_shift!(job.fields[k])
     end
 
-    # Phase 3: recompile remaining nodes, each in its declared switch state.
+    # Phase 3: recompile remaining nodes.
     _foreach_job_output(job, sorted_nodes) do node, f
         if node isa DecayNode
             recompile_node!(node, f, rng, param_values; basis = sys.basis)   # cheap unless resampled
         else
             recompile_node!(node, f, rng, param_values)
         end
-        _reset_activity!(node, f)
     end
 
     _draw_noise!(job.noise_bases, rng)
-    
-    _reset_run_state!(job)
     return job
 end
 
@@ -749,8 +738,8 @@ _coupling_beams(sorted_nodes) = AbstractBeam[n._compiled[] for n in sorted_nodes
                                              if n isa BeamNode && !(n._compiled[] isa PlanarBeam)]
 
 # Put the atoms back where `compile` left them: position, velocity, and the motion
-# caches of the previous run. Shot 1 of every `play` needs it; later shots are
-# re-initialised by `recompile!`, which must not undo their resampling.
+# caches of the previous run. A replayed shot 1 runs from here; `recompile!` then
+# re-initialises them for a fresh draw.
 function _restore_atoms!(job::SimulationJob)
     for (a, a0) in zip(job.atoms, job.initial_atoms)
         copyto!(a.x, a0.x); copyto!(a.v, a0.v)
@@ -770,14 +759,23 @@ function _refresh_auto_shift!(f::Dynamiq.StarkShiftACTensor)
     α == f.alpha || Dynamiq.set_alpha!(f, α)
 end
 
-# Reset what a shot starts from: the quantum state (from `job.initial_state`)
-# and the detector outputs, several of which accumulate (a `PhotoDetector`
-# counts clicks).
-function _reset_run_state!(job::SimulationJob)
-    job.state === nothing || (job.state .= job.initial_state)
-    for vals in values(job.detector_outputs)
-        fill!(vals, 0.0)
+"""
+    _reset_shot!(job, sorted_nodes = _topological_sort(job.system.nodes))
+
+Put back everything a run mutates, as `compile` left it: the trapping beams (moved
+and ramped in place by modifiers), the atoms, the quantum state, the detector
+outputs (a `PhotoDetector` accumulates) and every field's switch state (a sequence
+may end with a coupling on). The one list of it: the first shot of a `play` and
+every `recompile!` start here, and something a run mutates belongs here.
+"""
+function _reset_shot!(job::SimulationJob, sorted_nodes = _topological_sort(job.system.nodes))
+    for (b, b0) in zip(job.beams, job.initial_beams)    # trapping beams lead `job.beams`
+        restore_beam!(b, b0)
     end
+    _restore_atoms!(job)
+    job.state === nothing || (job.state .= job.initial_state)
+    foreach(vals -> fill!(vals, 0.0), values(job.detector_outputs))
+    _foreach_job_output(_reset_activity!, job, sorted_nodes)
     return job
 end
 

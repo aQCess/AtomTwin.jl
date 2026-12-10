@@ -158,7 +158,7 @@ play(job::SimulationJob, sys::System; kwargs...) = _play_job(job; recompile_firs
 
 function _play_job(job::SimulationJob; initial_state = nothing, recompile_first::Bool, kwargs...)
     job.state === nothing && return _play_shots(job; recompile_first, kwargs...)
-    # Every shot starts from `job.initial_state` -- shot 1 via `_reset_run_state!`,
+    # Every shot starts from `job.initial_state` -- shot 1 via `_reset_shot!`,
     # the rest via `recompile!` -- so a requested state goes there, restored
     # afterwards.
     compiled = copy(job.initial_state)
@@ -233,20 +233,8 @@ function _play_shots(job::SimulationJob;
         """ maxlog = 1
     end
 
-    # Restore the job's trapping beams to their compile-time state before the first
-    # shot. Move/Position/Amplitude modifiers mutate beam.r0/_coeff in place, so
-    # replaying a job that was already run (or whose beams a prior shot moved) must
-    # start from the snapshot. recompile! repeats this for each subsequent shot.
-    for k in eachindex(job.initial_beams)
-        restore_beam!(job.beams[k], job.initial_beams[k])
-    end
-    _restore_atoms!(job)
-    # ...and the rest of what a shot starts from, as `recompile!` does for every
-    # later shot: a reused job otherwise kept its final state, its accumulated
-    # clicks, and any coupling the last run left switched on.
-    _reset_run_state!(job)
-    _foreach_job_output((node, f) -> _reset_activity!(node, f), job,
-                        _topological_sort(job.system.nodes))
+    # A replayed job starts where `compile` left it, as every later shot does.
+    _reset_shot!(job)
 
     # Single-shot fast path
     if shots == 1
