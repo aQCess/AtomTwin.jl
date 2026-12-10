@@ -872,6 +872,17 @@ end
             @test mean(n) ≈ expected atol = 4 * std(n) / sqrt(length(n))
         end
     end
+
+    @testset "a switched-off decay channel never fires" begin
+        g1, g2, e = Level("g1"), Level("g2"), Level("e")
+        a = Atom(; levels = [g1, g2, e]); s = System(a)
+        add_decay!(s, a, e => g1, 2π * 1e6)
+        add_decay!(s, a, e => g2, 2π * 1e6; active = false)
+        add_detector!(s, PopulationDetectorSpec(a, g2; name = "P2"))
+        q = Sequence(1e-8); push!(q, Wait(5e-6))
+        P2 = play(s, q; initial_state = e, shots = 200, rng = MersenneTwister(1)).detectors["P2"]
+        @test all(iszero, P2[end, :])
+    end
 end
 
 @testset "a shaped envelope on a position-dependent coupling is resampled within the step" begin

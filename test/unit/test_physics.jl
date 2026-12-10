@@ -357,6 +357,12 @@ end
     yb  = Ytterbium171Atom(; levels = [Level("1S0")])
     got = scattering_rate_per_Wcm2(yb, "3P0", λ)
     @test isapprox(got, ref; rtol = 1e-10)
+    # J = ½: the D lines weighted 2/3 and 1/3 (Grimm et al., Eq. 19)
+    rb = Rubidium87Atom(); d = AtomTwin._model_for(rb, "5S1/2").transitions
+    ω = 2π * c / 790e-9; ω1, ω2 = (2π * 1e12) .* (d[1].freq_THz, d[2].freq_THz)
+    Γ1, Γ2 = (2π * 1e6) .* (d[1].gamma_MHz, d[2].gamma_MHz)
+    grimm = π * c^2 / (2hbar) * (2Γ2^2 / ω2^3 / (ω2 - ω)^2 + Γ1^2 / ω1^3 / (ω1 - ω)^2) * 1e4
+    @test scattering_rate_per_Wcm2(rb, "5S1/2", 790.0) ≈ grimm rtol = 0.02
 end
 
 # ── Alkali D-line polarizability: line strength vs natural linewidth ───────────
@@ -491,7 +497,7 @@ end
     # Provenance is recorded and validated (a refit must tell fitted from measured).
     @test PolarizabilityModel("x", [(freq_THz = 100.0, gamma_MHz = 1.0, J_f = 1//1,
                                      source = :fitted)]; J=0//1).transitions[1].source == :fitted
-    @test_throws ErrorException PolarizabilityModel("x",
+    @test_throws ArgumentError PolarizabilityModel("x",
         [(freq_THz = 100.0, gamma_MHz = 1.0, source = :guessed, J_f=1//1)]; J = 0//1)
 end
 
@@ -1490,9 +1496,11 @@ end
     P1 = FineManifold(1; label = "3P1", term = l"3P1")
     a171, a174 = Ytterbium171Atom(; levels = [P1...]), Ytterbium174Atom(; levels = [P1...])
     b = GaussianBeam(520e-9, 1e-6, 1e-3)
-    AtomTwin._init_species_data!(a171, a171.inner, [b]); AtomTwin._init_species_data!(a174, a174.inner, [b])
+    AtomTwin._init_species_data!(a171, a171.inner, [b]; tensor_pairs = :fit)
+    AtomTwin._init_species_data!(a174, a174.inner, [b]; tensor_pairs = :fit)
     λ = AtomTwin.getwavelength(b)
     @test a171.inner.alpha[λ] ≈ a174.inner.alpha[λ]
+    @test get(a171.inner.alpha_off, λ, nothing) ≈ a174.inner.alpha_off[λ]   # pol ⟂ axis mixes Δm = ±2
     @test a171.inner.alpha[λ][1] != a171.inner.alpha[λ][2]                 # the tensor part is there
 end
 
@@ -1548,6 +1556,11 @@ end
     f = exp.(range(log(1e4), log(1e8); length = 20000))
     @test v2 ≈ sum(AtomTwin.laser_phase_psd(f, nf2.noise) .* f .* log(f[2] / f[1])) rtol = 0.15
     @test AtomTwin.laser_phase_psd(fg, nf2.noise) ≈ hg / fg^2        # S_φ = S_ν/f²
+    fs, S = AtomTwin.get_noise_spectrum(nf2.noise, tspan2)            # the synthesis' PSD
+    @test AtomTwin.laser_freq_psd(fs, nf2.noise) == S
+    nf3 = AtomTwin.NoisyField(nf2.coupling, nf2.noise; n_freqs = 7)  # the field's n_freqs is used
+    Random.seed!(nf3.rng, 12); Random.seed!(nf2.rng, 12)
+    @test AtomTwin.generate_noise(tspan2, 0.0, nf3) != AtomTwin.generate_noise(tspan2, 0.0, nf2)
 end
 
 @testset "laser phase noise damps a Rabi oscillation at π² S_ν(Ω/2π)/2" begin
@@ -1612,4 +1625,6 @@ end
     X = Matrix(AtomTwin.Dynamiq.sparse(AtomTwin.Op(AtomTwin.transition(g => e), s, a1)))
     s3 = System([a1, a2]); add_coupling!(s3, a1, g => e, 2.0)
     @test X + X' ≈ gethamiltonian(s3)
+    ψ = (g + im * e) / √2                                          # ψ * ψ' = |ψ⟩⟨ψ|
+    @test Matrix(AtomTwin.Dynamiq.sparse(AtomTwin.Op(ψ * ψ', s, a1))) ≈ (one(X) + im * X - im * X') / 2
 end

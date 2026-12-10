@@ -72,13 +72,7 @@ function add_zeeman_detunings!(system, atom::AbstractAtom, manifold::AbstractMan
     detunings = Detuning[]
 
     for level in manifold
-        if manifold isa HyperfineManifold
-            zeeman_coeff = Float64(level.mF) * zeeman_g(atom, level) * BOHR_MAGNETON_RAD_S_TESLA
-        elseif manifold isa FineManifold
-            zeeman_coeff = Float64(level.mJ) * zeeman_g(atom, level) * BOHR_MAGNETON_RAD_S_TESLA
-        else
-            error("add_zeeman_detunings!: no Zeeman term is defined for a $(typeof(manifold))")
-        end
+        zeeman_coeff = Float64(_mproj(level)) * zeeman_g(atom, level) * BOHR_MAGNETON_RAD_S_TESLA
 
         # Physical detuning for this level: delta - zeeman_coeff * B
         # Using Parameter arithmetic when B or delta is a Parameter
@@ -186,7 +180,7 @@ By default each level is shifted by its own trap potential `U/ħ = −α I/(2c �
 against one level instead, which sets that level's shift to zero and leaves the
 others as differences — convenient when only a transition frequency matters.
 
-Returns the created nodes, so they can be switched with `On`/`Off` like a coupling.
+Returns the created fields, so they can be switched with `On`/`Off` like a coupling.
 """
 function add_light_shift!(system, atom::AbstractAtom, levels, beam;
                           reference = nothing, active::Bool = true)
@@ -201,14 +195,14 @@ function add_light_shift!(system, atom::AbstractAtom, levels, beam;
                     q_axis = getquantizationaxis(system), tensor_pairs = :fit)
     end
 
-    nodes = LightShiftNode[]
+    fields = Dynamiq.AbstractField[]
     for l in lvls
         node = LightShiftNode(atom, l, beam; reference = reference, active = active)
         build_node!(node, system.basis)
         push!(system, node)
-        push!(nodes, node)
+        push!(fields, node._field)
     end
-    return nodes
+    return fields
 end
 
 add_light_shift!(system, atom::AbstractAtom, level::AbstractLevel, beam; kwargs...) =

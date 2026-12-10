@@ -143,7 +143,9 @@ function Efield_spherical(beam, r::AbstractVector{<:Real};
     return E0, Eplus, Eminus
 end
 
-# Magnetic projection of a sublevel along the quantization axis.
+# Angular momentum of a sublevel (F, or J for a fine level) and its projection.
+_amom(l::HyperfineLevel) = l.F
+_amom(l::FineLevel) = l.J
 _mproj(l::HyperfineLevel) = l.mF
 _mproj(l::FineLevel) = l.mJ
 
@@ -154,7 +156,7 @@ function rabi_frequency(
     beam,
     r::AbstractVector{<:Real};
     q_axis = [0.0, 0.0, 1.0],      # quantization axis in lab frame
-    d_red::Float64,                # ⟨J_g || er || J_e⟩_R in C·m
+    d_red::Real,                   # ⟨J_g || er || J_e⟩_R in C·m
     norm::Bool = false
 )::ComplexF64 where {L<:Union{HyperfineLevel,FineLevel}}
 
@@ -206,7 +208,7 @@ function reduced_dipole(atom::AbstractAtom, g, e)
 end
 
 """
-    rabi_frequencies(beam; q_axis=[0,0,1], r0=nothing, d_red::Float64)
+    rabi_frequencies(beam; q_axis=[0,0,1], r0=nothing, d_red::Real)
 
 Polarization-resolved Rabi frequencies `(Ω_π, Ω_σ⁺, Ω_σ⁻) = −d_red E_q / ħ` from the
 spherical components of the beam's field, for the positional
@@ -227,7 +229,7 @@ function rabi_frequencies(
     beam;
     q_axis = [0.0, 0.0, 1.0],
     r0 = hasproperty(beam, :r0) ? beam.r0 : zeros(3),
-    d_red::Float64,
+    d_red::Real,
 )
     E0, Eplus, Eminus = Efield_spherical(beam, r0; q_axis = q_axis)
 
@@ -252,7 +254,7 @@ Clebsch–Gordan coefficient, the same for every sublevel pair).
 function rabi_frequencies(atom::AbstractAtom, g::M, e::M, beam;
                           q_axis = [0.0, 0.0, 1.0],
                           r0 = hasproperty(beam, :r0) ? beam.r0 : zeros(3),
-                          d_red::Union{Float64,Nothing} = nothing,
+                          d_red::Union{Real,Nothing} = nothing,
                           ) where {M<:Union{HyperfineManifold,FineManifold}}
     d = @something d_red reduced_dipole(atom, first(g.levels), first(e.levels))
     K = 0.0
@@ -367,47 +369,21 @@ function _e1_angular(F, m, J, Fp, mp, Jp, I; norm=false)
 end
 
 """
-    compute_coupling_strength(g::HyperfineLevel, e::HyperfineLevel,
-                              atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
+    compute_coupling_strength(g, e, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
 
-Compute the electric-dipole coupling strength between two hyperfine
-levels `g` and `e` (F↔F) for given polarization-resolved Rabi
-frequencies.
+Compute the electric-dipole coupling strength between two hyperfine levels (F↔F) or
+two fine-structure levels (J↔J) for given polarization-resolved Rabi frequencies.
 
-The appropriate Clebsch–Gordan coefficient
-`⟨F_g, m_Fg; 1, Δm | F_e, m_Fe⟩` is evaluated using `clebschgordan`,
-and multiplied by `Ω_π`, `Ω_σ⁺`, or `Ω_σ⁻` depending on
-`Δm = m_Fe − m_Fg ∈ {0, ±1}`. Returns `0.0` if the transition is
+The appropriate Clebsch–Gordan coefficient `⟨F_g, m_g; 1, Δm | F_e, m_e⟩` (`J` for fine
+levels) is evaluated using `clebschgordan`, and multiplied by `Ω_π`, `Ω_σ⁺`, or `Ω_σ⁻`
+depending on `Δm = m_e − m_g ∈ {0, ±1}`. Returns `0.0` if the transition is
 forbidden. A Rabi frequency that cannot be multiplied by the coefficient (a
 `Function`, say) is an error, not a zero coupling.
 """
-function compute_coupling_strength(g::HyperfineLevel, e::HyperfineLevel, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
-    Δm = e.mF - g.mF
+function compute_coupling_strength(g::L, e::L, atom, Ω_π, Ω_σ⁺, Ω_σ⁻) where {L<:Union{HyperfineLevel,FineLevel}}
+    Δm = _mproj(e) - _mproj(g)
     abs(Δm) > 1 && return 0.0
-    cg = clebschgordan(g.F, g.mF, 1, Δm, e.F, e.mF)
-    return Δm == 0  ? Ω_π * cg :
-           Δm == +1 ? Ω_σ⁺ * cg :
-                      Ω_σ⁻ * cg
-end
-
-
-"""
-    compute_coupling_strength(g::FineLevel, e::FineLevel,
-                              atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
-
-Compute the electric-dipole coupling strength between two fine-structure
-levels `g` and `e` (J↔J) for given polarization-resolved Rabi
-frequencies.
-
-Uses the Clebsch–Gordan coefficient
-`⟨J_g, m_Jg; 1, Δm | J_e, m_Je⟩` and selects `Ω_π`, `Ω_σ⁺`, or `Ω_σ⁻`
-according to `Δm = m_Je − m_Jg`. Returns `0.0` for forbidden
-transitions (`|Δm| > 1`).
-"""
-function compute_coupling_strength(g::FineLevel, e::FineLevel, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
-    Δm = e.mJ - g.mJ
-    abs(Δm) > 1 && return 0.0
-    cg = clebschgordan(g.J, g.mJ, 1, Δm, e.J, e.mJ)
+    cg = clebschgordan(_amom(g), _mproj(g), 1, Δm, _amom(e), _mproj(e))
     return Δm == 0  ? Ω_π * cg :
            Δm == +1 ? Ω_σ⁺ * cg :
                       Ω_σ⁻ * cg
@@ -551,9 +527,8 @@ before this value is evaluated (insertion-order guarantee in `sys.nodes`).
 Atom position is read from `atom.inner.x`, which is updated in-place by
 `initialize!` before coupling nodes are compiled.
 
-Future derived-value types (e.g. `BeamACStarkShift` for light-shift detunings)
-follow the same pattern: store physics inputs, implement `_resolve_node_default`
-and `_resolve_node_value`.
+Other derived-value types follow the same pattern: store physics inputs, implement
+`_resolve_node_default` and `_resolve_node_value`.
 """
 struct BeamRabiFrequency
     beam_node::BeamNode
@@ -583,12 +558,13 @@ _resolve_node_value(f::BeamRabiFrequency, param_values, rng) = _resolve_node_def
 
 """
     add_coupling!(system, atom,
-                  level::Pair{HyperfineManifold,HyperfineManifold},
+                  level::Pair{<:AbstractManifold,<:AbstractManifold},
                   Ω_π, Ω_σ⁺, Ω_σ⁻;
                   noise = nothing, active = true, tol = 1e-10, beam = nothing)
 
-Add all allowed electric-dipole couplings between the sublevels of two
-hyperfine manifolds.
+Add all allowed electric-dipole couplings between the sublevels of two manifolds:
+hyperfine, fine-structure (the `I = 0` case, or a Rydberg level with unresolved
+hyperfine structure), or one of each.
 
 The manifolds `ground` and `excited` are expanded into their constituent
 levels (`.levels`), selection rules and Clebsch–Gordan coefficients are
@@ -598,7 +574,7 @@ below `tol` is discarded. Optional `noise` wraps each coupling in a
 """
 function add_coupling!(
     system, atom::AbstractAtom,
-    level::Pair{HyperfineManifold, HyperfineManifold},
+    level::Pair{<:AbstractManifold, <:AbstractManifold},
     Ω_π, Ω_σ⁺, Ω_σ⁻; noise=nothing, active=true, tol=1e-10, beam=nothing
 )
     ground, excited = level
@@ -609,9 +585,9 @@ end
 function add_coupling!(
     system, atom::AbstractAtom,
     level::Pair{M, M},
-    beam;
+    beam::Union{AbstractBeam, ParametricBeam};
     q_axis::Union{Nothing, AbstractVector{<:Real}} = nothing,
-    d_red::Union{Float64, Nothing} = nothing,
+    d_red::Union{Real, Nothing} = nothing,
     noise=nothing, active=true, tol=1e-10,
 ) where {M<:Union{HyperfineManifold, FineManifold}}
     ground, excited = level
@@ -695,7 +671,7 @@ function add_coupling!(
     Ω_p  = nothing,
     Ω_m  = nothing,
     q_axis::Union{Nothing, AbstractVector{<:Real}} = nothing,
-    d_red::Union{Float64, Nothing} = nothing,
+    d_red::Union{Real, Nothing} = nothing,
     active = true,
     tol = 1e-10,
 ) where {M<:Union{HyperfineManifold, FineManifold}}
@@ -782,73 +758,6 @@ end
 
 """
     add_coupling!(system, atom,
-                  level::Pair{FineManifold,FineManifold},
-                  Ω_π, Ω_σ⁺, Ω_σ⁻;
-                  noise = nothing, active = true, tol = 1e-10, beam = nothing)
-
-Add all allowed electric-dipole couplings between sublevels of two
-fine-structure manifolds, using polarization-resolved Rabi frequencies
-`Ω_π`, `Ω_σ⁺`, and `Ω_σ⁻`.
-
-Dispatches to `_add_couplings` with the fine-manifold level sets.
-"""
-function add_coupling!(
-    system, atom::AbstractAtom,
-    level::Pair{FineManifold, FineManifold},
-    Ω_π, Ω_σ⁺, Ω_σ⁻; noise=nothing, active=true, tol=1e-10, beam=nothing
-)
-    ground, excited = level
-    _add_couplings(system, atom, ground.levels, excited.levels,
-        Ω_π, Ω_σ⁺, Ω_σ⁻, noise, active, tol; beam=beam)
-end
-
-"""
-    add_coupling!(system, atom,
-                  level::Pair{HyperfineManifold,FineManifold},
-                  Ω_π, Ω_σ⁺, Ω_σ⁻;
-                  noise = nothing, active = true, tol = 1e-10, beam = nothing)
-
-Add all allowed electric-dipole couplings between a hyperfine manifold
-(typically ground) and a fine-structure or Rydberg manifold (excited).
-
-Expands both manifolds to their sublevels and uses
-`compute_coupling_strength` to include appropriate CG weights and
-selection rules for each `(g,e)` pair.
-"""
-function add_coupling!(
-    system, atom::AbstractAtom,
-    level::Pair{HyperfineManifold, FineManifold},
-    Ω_π, Ω_σ⁺, Ω_σ⁻; noise=nothing, active=true, tol=1e-10, beam=nothing
-)
-    ground, excited = level
-    _add_couplings(system, atom, ground.levels, excited.levels,
-        Ω_π, Ω_σ⁺, Ω_σ⁻, noise, active, tol; beam=beam)
-end
-
-"""
-    add_coupling!(system, atom,
-                  level::Pair{FineManifold,HyperfineManifold},
-                  Ω_π, Ω_σ⁺, Ω_σ⁻;
-                  noise = nothing, active = true, tol = 1e-10, beam = nothing)
-
-Add all allowed electric-dipole couplings from a fine-structure manifold
-(ground) to a hyperfine manifold (excited).
-
-This is the manifold-level counterpart of the mixed-level
-`compute_coupling_strength` method and delegates to `_add_couplings`.
-"""
-function add_coupling!(
-    system, atom::AbstractAtom,
-    level::Pair{FineManifold, HyperfineManifold},
-    Ω_π, Ω_σ⁺, Ω_σ⁻; noise=nothing, active=true, tol=1e-10, beam=nothing
-)
-    ground, excited = level
-    _add_couplings(system, atom, ground.levels, excited.levels,
-        Ω_π, Ω_σ⁺, Ω_σ⁻, noise, active, tol; beam=beam)
-end
-
-"""
-    add_coupling!(system, atom,
                   level::Pair{<:AbstractLevel,<:AbstractLevel},
                   Ω_π, Ω_σ⁺, Ω_σ⁻;
                   beam = nothing, noise = nothing, active = true, tol = 1e-10)
@@ -869,7 +778,7 @@ function add_coupling!(
 )
     g, e = level
     Ω = compute_coupling_strength(g, e, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
-    abs(Ω) < tol && return GlobalCoupling[]
+    Ω isa Number && abs(Ω) < tol && return GlobalCoupling[]
     coupling = _add_coupling!(system, atom, g=>e, Ω; beam=beam, noise=noise, active=active)
     return isnothing(coupling) ? GlobalCoupling[] : GlobalCoupling[coupling]
 end

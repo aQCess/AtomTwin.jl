@@ -239,38 +239,6 @@ function fquantum!(dt::Float64,
 end
 
 """
-    fquantum!(dt, qstate, Hlist, Hnhlist, _q1, _q2; order = 4)
-
-As above, with an additional non-Hermitian list `Hnhlist` applied one-sided --
-the effective Hamiltonian of a wavefunction Monte Carlo trajectory.
-
-- `Hlist`: Hermitian terms, applied as
-  `coeff[] * H.forward + conj(coeff[]) * H.reverse`.
-- `Hnhlist`: Non-Hermitian terms, applied as `coeff[] * H.forward` only.
-"""
-function fquantum!(dt::Float64,
-                   qstate::Vector{ComplexF64},
-                   Hlist::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
-                   Hnhlist::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
-                   _q1::Vector{ComplexF64},
-                   _q2::Vector{ComplexF64};
-                   order::Int = 4)
-
-    check_order(order)
-    _q1 .= qstate
-
-    for k in 1:order
-        fill!(_q2, 0.0)
-        a = ComplexF64(-1.0im * dt / k)
-        apply!(_q2, Hlist,   _q1, a)                          # Hermitian part
-        apply!(_q2, Hnhlist, _q1, a; hermitian_pairs = false) # non-Hermitian part
-        _q1, _q2 = _q2, _q1
-        qstate .+= _q1
-    end
-end
-
-
-"""
     fquantum!(dt, ρ, Hlist, _ρ1, _ρ2; order = 4)
 
 Advance the density matrix `ρ` by `dt` under `-i[H, ρ]` alone, in place, by the
@@ -493,7 +461,8 @@ _dissipator_ws2(n::Int) = get_ws!(_DISS_WS2, n)
     jump!(psi, J, _prob, _psi1, _psi2, rng)
 
 Apply one randomly selected jump from `J` to `psi` in place, and return the
-`Jump` chosen. With several jumps, each is weighted by `‖Jₖ psi‖²`.
+`Jump` chosen. With several jumps, each is weighted by `|cₖ|² ‖Jₖ psi‖²`, `cₖ` its
+switch (`_coeff`).
 
 `psi` is projected but NOT renormalised -- the caller ([`mcwf_advance!`](@ref))
 does that. A jump of vanishing norm leaves `psi` untouched.
@@ -510,7 +479,7 @@ Base.@inline function jump!(psi::Vector{ComplexF64},
         for (j, jump) in enumerate(J)
             _psi1 .= psi
             mul!(jump.J, _psi1, _psi2)
-            _prob[j] = norm(_psi1)^2
+            _prob[j] = abs2(jump._coeff[]) * norm(_psi1)^2   # a switched-off jump never fires
         end
         jump = sample(rng, J, _prob)
     end

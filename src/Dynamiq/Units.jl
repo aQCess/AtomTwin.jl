@@ -247,7 +247,7 @@ const µJ = 1.0e-6
 """
     G
 
-Energy unit: Gauss.
+Magnetic-field unit: gauss.
 
 - Definition: \\(1\\,\\text{G} = 10^{-4}\\,\\text{T}\\).
 """
@@ -398,9 +398,11 @@ Proton mass.
 const m_p = 1.672_621_923_69e-27
 
 """
-Bohr magneton \\(\\mu_B\\).
+    µB
 
-- Physical meaning: quantum of action.
+Bohr magneton \\(\\mu_B = e\\hbar / 2m_e\\).
+
+- Physical meaning: the magnetic moment of an electron's orbital angular momentum ħ.
 - SI units: joule / T (J·T⁻¹).
 """
 const µB = 9.274_010_065_7e-24

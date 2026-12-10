@@ -602,7 +602,7 @@ function newton(atoms::Vector{A},
     steps = length(tspan)
     dt    = _step_of(tspan, dt)
 
-    # Measured on the `fclassical!` sweep at 10 threads: @batch is 1.28x at N=4,
+    # Measured on the force sweep at 10 threads: @batch is 1.28x at N=4,
     # 2.8x at 16, 4.7x at 42, 5.9x at 256, and loses only at N=2 (0.80x). So the
     # crossover is just above 2. `qme_semiclassical` uses the same threshold.
     parallel = length(atoms) > 2
@@ -909,8 +909,6 @@ function qme(rho::Matrix{ComplexF64},
     # The integration step adapts within `dt`; `dt` itself stays the control and
     # output grid, so modifiers and detectors fire exactly where compiled.
     ctl = strang_control(size(rho, 1))
-    ctl.k = 1
-    ctl.seeded = false
     strang_reset!(ctl)
 
     @inbounds for i in 1:steps
@@ -962,8 +960,6 @@ function qme_semiclassical(rho::Matrix{ComplexF64},
     rp            = radiation_pressure(fields, atoms)
 
     ctl = strang_control(size(rho, 1))    # see `qme`
-    ctl.k = 1
-    ctl.seeded = false
     strang_reset!(ctl)
 
     xbuf = [similar(a.x) for a in atoms]

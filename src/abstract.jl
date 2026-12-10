@@ -20,14 +20,6 @@ access to the underlying levels.
 abstract type AbstractManifold end
 
 """
-    AbstractField
-
-Abstract supertype for electromagnetic fields (e.g. Rabi couplings, etc.)
-that couple atomic levels.
-"""
-abstract type AbstractField end
-
-"""
     AbstractNoiseModel
 
 Abstract supertype for noise models that can be applied to fields

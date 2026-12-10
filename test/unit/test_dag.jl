@@ -98,7 +98,7 @@ end
     @sequence seq begin
         Pulse(cp, 5e-4)
     end
-    st  = AtomTwin._tovector(g[0])
+    st  = g[0]                                  # a bare level, as `play` takes it
     job = compile(sys, seq; initial_state = st, shots = 32, δ_img = 2.595)
 
     # The trap contributes light-shift fields that have no node behind them.

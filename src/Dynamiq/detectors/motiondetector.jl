@@ -1,5 +1,5 @@
 """
-    MotionDetector{A} <: AbstractDetector{A}
+    MotionDetector{A,V,T} <: AbstractDetector
 
 Detector that records selected coordinates of a target object `obj::A`
 over time.
@@ -112,17 +112,6 @@ writing each requested coordinate into `d.vals[i, :]`.
 function write!(d::MotionDetector{<:AbstractBeam, V, T}, i::Int) where {V,T}
     for (j, dim) in enumerate(d.dims)
         d.vals[i, j] = d.obj.r0[dim]
-    end
-end
-
-"""
-    write!(detectors::Vector{MotionDetector{A}}, i)
-
-Sample all motion detectors in the vector at time step `i`.
-"""
-function write!(detectors::Vector{MotionDetector{A,V,T}}, i::Int) where {A,V,T}
-    for d in detectors
-        write!(d, i)
     end
 end
 

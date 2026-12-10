@@ -5,10 +5,9 @@ Attach population, coherence, motion, and field detectors to a `System` to recor
 import .Dynamiq: PopulationDetectorSpec
 import .Dynamiq: CoherenceDetectorSpec
 import .Dynamiq: FieldDetectorSpec
-# import Dynamiq: MotionDetectorSpec
 
 """
-    PopulationDetectorSpec(atom, level::AbstractLevel; name = "") -> Dynamiq.DetectorSpec
+    PopulationDetectorSpec(atom, level::AbstractLevel; name = "", tspan = nothing) -> Dynamiq.DetectorSpec
 
 AtomTwin convenience wrapper to define a population detector using level
 objects instead of integer indices.
@@ -30,7 +29,7 @@ function PopulationDetectorSpec(atom::AbstractAtom, level::AbstractLevel; name::
 end
 
 """
-    CoherenceDetectorSpec(atom, levels::Pair{<:AbstractLevel,<:AbstractLevel}; name = "") -> Dynamiq.DetectorSpec
+    CoherenceDetectorSpec(atom, levels::Pair{<:AbstractLevel,<:AbstractLevel}; name = "", tspan = nothing) -> Dynamiq.DetectorSpec
 
 AtomTwin convenience wrapper to define a coherence detector between two
 levels using `AbstractLevel` objects.
@@ -75,25 +74,7 @@ const MotionDetectorSpec = Dynamiq.MotionDetectorSpec
 
 
 """
-    FieldDetectorSpec(field; name = "") -> Dynamiq.DetectorSpec
-
-AtomTwin wrapper for Dynamiq's field detector specification.
-
-Arguments
-- `field::AbstractField`: field instance to be monitored
-
-Keyword arguments
-- `name::String`: optional detector name
-- `tspan`: times at which to report, in place of `out.times` (nearest output time)
-
-Constructs and returns a `Dynamiq.FieldDetectorSpec(field; ...)`.
-"""
-FieldDetectorSpec(field::AbstractField; name::AbstractString="", tspan=nothing) =
-    Dynamiq.FieldDetectorSpec(field; name=String(name), tspan=tspan)
-
-
-"""
-    add_detector!(system::System, detector_spec::DetectorSpec)
+    add_detector!(system::System, detector_spec::DetectorSpec) -> System
 
 Register an observable detector to record during simulation.
 
@@ -108,7 +89,7 @@ Register an observable detector to record during simulation.
 - **FieldDetectorSpec**: Track electromagnetic field amplitude/phase
 
 # Returns
-- `nothing` (modifies system in-place)
+- `sys` (modified in place)
 
 # Examples
 ```julia
@@ -142,11 +123,11 @@ end
 
 Attach multiple detector specifications to a `System`.
 
-Each element of `specs` is appended to `sys.detector_specs`. The
-modified system is returned.
+Each element of `specs` is added as by the single-spec method (names must be
+unique). The modified system is returned.
 """
 function add_detector!(sys::System, specs::Vector{<:Dynamiq.DetectorSpec})
-    append!(sys.detector_specs, specs)
+    foreach(s -> add_detector!(sys, s), specs)
     return sys
 end
 

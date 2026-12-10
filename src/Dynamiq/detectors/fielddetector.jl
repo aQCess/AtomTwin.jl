@@ -1,5 +1,5 @@
 """
-    FieldDetector{A} <: AbstractDetector{A}
+    FieldDetector{A,V,T} <: AbstractDetector
 
 Detector that records the complex envelope of a field `obj::A` over time.
 
@@ -76,26 +76,14 @@ FieldDetectorSpec(obj;
     )
 
 """
-    write!(d::FieldDetector{<:AbstractField}, i)
+    write!(d::FieldDetector, i)
 
-Sample the field amplitude at time step `i` and store it in `d.vals[i]`.
-
-The value recorded is the scalar coefficient `_coeff[]` of the underlying
-field or coupling, accessed via `base_coupling(d.obj)`.
-"""
-function write!(d::FieldDetector{<:AbstractField, V, T}, i::Int) where {V,T}
-    d.vals[i] = base_coupling(d.obj)._coeff[]
-end
-
-"""
-    write!(d::FieldDetector{<:AbstractBeam}, i)
-
-Sample a **beam's** complex amplitude. Tweezer traps are switched on and off
-during a sequence (`AmplRow`/`AmplCol` set `_coeff` to zero), so this is what
-tells a consumer whether a trap is actually present at a given time — position
+Sample the complex amplitude `_coeff[]` of the field or beam at time step `i` into
+`d.vals[i]`. For a beam this is what tells a consumer whether a trap is actually
+present at a given time (`AmplRow`/`AmplCol` set `_coeff` to zero) -- position
 alone does not.
 """
-function write!(d::FieldDetector{<:AbstractBeam, V, T}, i::Int) where {V,T}
+function write!(d::FieldDetector, i::Int)
     d.vals[i] = d.obj._coeff[]
 end
 

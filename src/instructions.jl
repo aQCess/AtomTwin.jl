@@ -15,7 +15,7 @@ Any other beam is refused (switch the coupling it drives instead).
 !!! warning "Experimental"
     Switching a `System` beam is new in 0.2.2 and may change in 0.2.3.
 """
-const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
+const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam}
 
 """
     Pulse(couplings::Vector{<:Switchable}, duration, ampl, amplitudes, dt, downsample, interp)
@@ -26,7 +26,7 @@ Apply laser coupling for a fixed duration or with a shaped amplitude profile.
 - `couplings::Vector{Switchable}` – list of `Switchable` objects (e.g. `GlobalCoupling{NLevelAtom}`) to be modulated; a beam of the `System` (experimental, may change in 0.2.3) is left off afterwards.
 - `duration::Float64` – pulse duration in seconds. The compiled pulse will span exactly this duration.
 - `ampl::ComplexF64` – overall coupling strength (relative to the default). Can be complex. It scales the entire amplitude shape.
-- `amplitudes::Vector{ComplexF64}` – vector of complex amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
+- `amplitudes::Vector{ComplexF64}` – vector of complex amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape spans `duration` and is read between its samples according to `interp`.
 - `interp::Symbol` – how the envelope is read between its samples: `:cubic` (default, Catmull-Rom, 4th order), `:linear` (2nd order), or `:constant` (each sample held for its fraction of `duration` — a physical staircase, correct for AWG-defined waveforms). `:lagrange` and `:piecewise_constant` are accepted as aliases for `:cubic` and `:constant`.
 """
 struct Pulse <: AbstractInstruction
@@ -40,7 +40,8 @@ struct Pulse <: AbstractInstruction
 end
 
 """
-    Pulse(couplings::Vector{<:Switchable}, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic)
+    Pulse(couplings::AbstractVector, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic,
+          dt=nothing, downsample=nothing)
 
 Construct a `Pulse` acting on multiple couplings simultaneously, all with the same duration and relative amplitude `ampl`.
 
@@ -48,15 +49,16 @@ Construct a `Pulse` acting on multiple couplings simultaneously, all with the sa
 - `couplings`: list of `Switchable` objects to be modulated.
 - `duration`: pulse duration (seconds). The compiled pulse will span exactly this duration.
 - `ampl`: overall coupling strength (relative to default). Scales the entire amplitude shape.
-- `amplitudes`: optional vector of amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
+- `amplitudes`: optional vector of amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape spans `duration` and is read between its samples according to `interp`.
 - `interp`: how the envelope is read between samples — `:cubic` (default), `:linear` or `:constant`.
 """
-function Pulse(couplings::Vector, duration::Real; ampl=1.0, amplitudes=ComplexF64[], dt=nothing, downsample=nothing, interp=:cubic)
-    Pulse(couplings, Float64(duration), ampl, amplitudes, dt, downsample, interp)
+function Pulse(couplings::AbstractVector, duration::Real; ampl=1.0, amplitudes=ComplexF64[], dt=nothing, downsample=nothing, interp=:cubic)
+    Pulse(Switchable[couplings...], Float64(duration), ampl, amplitudes, dt, downsample, interp)
 end
 
 """
-    Pulse(coupling::Switchable, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic)
+    Pulse(coupling::Switchable, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic,
+          dt=nothing, downsample=nothing)
 
 Convenience constructor for a single‑coupling pulse. Equivalent to `Pulse([coupling], duration; ampl, amplitudes, interp)`.
 """
@@ -83,7 +85,7 @@ end
 Switch on one coupling or several, with optional per-instruction `dt` and `downsample`.
 """
 On(coupling::Switchable; dt=nothing, downsample=nothing) = On([coupling], dt, downsample)
-On(couplings::AbstractVector{<:Switchable}; dt=nothing, downsample=nothing) =
+On(couplings::AbstractVector; dt=nothing, downsample=nothing) =
     On(Switchable[couplings...], dt, downsample)
 
 """
@@ -107,7 +109,7 @@ end
 Switch off one coupling or several, with optional per-instruction `dt` and `downsample`.
 """
 Off(coupling::Switchable; dt=nothing, downsample=nothing) = Off([coupling], dt, downsample)
-Off(couplings::AbstractVector{<:Switchable}; dt=nothing, downsample=nothing) =
+Off(couplings::AbstractVector; dt=nothing, downsample=nothing) =
     Off(Switchable[couplings...], dt, downsample)
 
 """
@@ -141,7 +143,7 @@ Move one or more columns of tweezers simultaneously.
 - `sweep` is the sweep profile: built-in symbol (`:linear`, `:cosine`, `:min_jerk`)
   or custom function `s -> f(s)` mapping [0,1] → [0,1].
 """
-mutable struct MoveCol <: AbstractInstruction
+struct MoveCol <: AbstractInstruction
     tweezers::TweezerArray
     cols::AbstractVector{Int}
     delta::Union{Float64, Parameter, ParametricExpression}
@@ -272,8 +274,8 @@ end
 
 Convenience constructor for AmplCol with optional per-instruction overrides.
 """
-AmplCol(tweezers::TweezerArray, col::Int, ampl::Real; dt=nothing, downsample=nothing) =
-    AmplCol(tweezers, col, Float64(ampl), dt, downsample)
+AmplCol(tweezers::TweezerArray, col::Integer, ampl::Real; dt=nothing, downsample=nothing) =
+    AmplCol(tweezers, Int(col), Float64(ampl), dt, downsample)
 
 """
     AmplRow(tweezers, row, ampl)
@@ -296,8 +298,8 @@ end
 
 Convenience constructor for AmplRow with optional per-instruction overrides.
 """
-AmplRow(tweezers::TweezerArray, row::Int, ampl::Real; dt=nothing, downsample=nothing) =
-    AmplRow(tweezers, row, Float64(ampl), dt, downsample)
+AmplRow(tweezers::TweezerArray, row::Integer, ampl::Real; dt=nothing, downsample=nothing) =
+    AmplRow(tweezers, Int(row), Float64(ampl), dt, downsample)
 
 """
     FreqCol(tweezers, col, freq)
@@ -320,8 +322,8 @@ end
 
 Convenience constructor for FreqCol with optional per-instruction overrides.
 """
-FreqCol(tweezers::TweezerArray, col::Int, freq::Real; dt=nothing, downsample=nothing) =
-    FreqCol(tweezers, col, Float64(freq), dt, downsample)
+FreqCol(tweezers::TweezerArray, col::Integer, freq::Real; dt=nothing, downsample=nothing) =
+    FreqCol(tweezers, Int(col), Float64(freq), dt, downsample)
 
 """
     FreqRow(tweezers, row, freq)
@@ -344,8 +346,8 @@ end
 
 Convenience constructor for FreqRow with optional per-instruction overrides.
 """
-FreqRow(tweezers::TweezerArray, row::Int, freq::Real; dt=nothing, downsample=nothing) =
-    FreqRow(tweezers, row, Float64(freq), dt, downsample)
+FreqRow(tweezers::TweezerArray, row::Integer, freq::Real; dt=nothing, downsample=nothing) =
+    FreqRow(tweezers, Int(row), Float64(freq), dt, downsample)
 
 """
     Parallel(parts::Vector{<:AbstractInstruction})
@@ -363,6 +365,8 @@ resulting `Parallel` segment:
   parts continue, as the beam physically would; a pulse shorter than the whole
   ends at its own duration (its coupling is gated off from then on), and an
   `Off` switches off at the start.
+- Runs on the `Parallel`'s own `dt`/`downsample` (or the sequence's); those
+  given to the parts are ignored.
 """
 struct Parallel <: AbstractInstruction
     parts::Vector{AbstractInstruction}

@@ -11,16 +11,6 @@ Concrete implementations represent specific internal-level structures and motion
 abstract type AbstractAtom end
 
 """
-base_atom(atom::AbstractAtom)
-
-Return the underlying low-level atom representation for `atom`.
-
-For most concrete types this is the atom itself, but wrappers (such as
-higher-level convenience types) may override this to expose an internal core.
-"""
-base_atom(atom::AbstractAtom) = atom
-
-"""
 AbstractBeam
 
 Abstract supertype for all laser or optical beam models.
@@ -55,32 +45,13 @@ abstract type AbstractField end  # can be static or time-dependent
 update!(::AbstractField, ::Real) = nothing
 
 """
-base_coupling(coupling::AbstractField)
-
-Return the underlying low-level coupling object for `coupling`.
-
-Simple field types typically return themselves, while higher-level
-composite objects may override this to expose an internal representation.
-"""
-base_coupling(coupling::AbstractField) = coupling
-
-"""
-AbstractDissipator{A}
-
-Abstract supertype for dissipative processes acting on atoms of type `A`.
-
-Concrete subtypes implement, for example, spontaneous emission, dephasing,
-or other Lindblad-like channels.
-"""
-abstract type AbstractDissipator{A} end
-
-"""
 AbstractModifier
 
 Abstract supertype for modifiers that transform fields, beams, or atom
 trajectories in time (e.g. motion, amplitude, or phase modifiers).
 
-`update!(m, i)` is called at every solver timestep `i`.
+`update!(m, t)` is called at every solver (sub-)step, with `t` the time within the
+instruction at which the step reads its drives.
 """
 abstract type AbstractModifier end
 
@@ -109,9 +80,9 @@ begin_instruction!(::AbstractModifier) = nothing
 end_instruction!(::AbstractModifier) = nothing
 
 """
-AbstractDetector{A}
+AbstractDetector
 
-Abstract supertype for detectors that measure properties of atoms of type `A`.
+Abstract supertype for detectors that record an observable over time.
 
 Concrete implementations define how populations, coherences, motion,
 or field observables are extracted from a simulation.

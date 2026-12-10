@@ -25,7 +25,6 @@ module AtomTwin
 
 using Random
 using WignerSymbols
-using FFTW
 using RecipesBase
 using LinearAlgebra
 
@@ -94,7 +93,6 @@ export productstate, build_detector, evolve!
 
 # Export utilities
 export getposition, getwavelength, getbeams
-export Units
 
 # Export modifiers
 export AbstractModifier, AbstractBeam

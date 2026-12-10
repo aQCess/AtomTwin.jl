@@ -33,8 +33,6 @@ export AbstractAtom
 
 include("abstract.jl")
 
-export base_coupling
-export base_atom
 
 #------------------------------------------------------------------------------
 # Beams and geometry
@@ -46,9 +44,7 @@ export SuperGaussianBeam
 export PlanarBeam
 export getposition
 export getwavelength
-export getbeam
 
-include("geometry.jl")
 # The beam field functions are called on the elements of a `Vector{AbstractBeam}` in hot loops (`force`,
 # the light shifts). Inference union-splits such a call only while the function has at most `max_methods`
 # methods (default 3); beyond that it falls back to dynamic dispatch and boxes every result, which made
@@ -117,7 +113,7 @@ export FieldDetector, FieldDetectorSpec
 export ExpectationDetector, ExpectationDetectorSpec
 export PhotoDetector, PhotoDetectorSpec
 export reset!
-export build_detectors
+export build_detector
 
 include("./detectors/detectorspec.jl")
 include("./detectors/populationdetector.jl")

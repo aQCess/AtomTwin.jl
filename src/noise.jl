@@ -79,9 +79,10 @@ Fields:
 
 - `coupling::T`: Original coupling/field object.
 - `noise::N`: Noise model and parameters.
-- `global_time_ref::Ref{Float64}`: Reference to the global simulation time,
-  used to maintain temporal continuity across segments.
-- `n_freqs::Int`: Number of frequency components used in the noise synthesis.
+- `global_time_ref::Ref{Float64}`: Time offset of the synthesis (0; read only by the
+  deprecated `AmplitudeModifier(::NoisyField, …)`).
+- `n_freqs::Int`: Number of frequency components used in the noise synthesis (default:
+  the model's).
 - `rng::AbstractRNG`: Random-number generator used to draw noise phases.
 """
 mutable struct NoisyField{A, T, N} <: Dynamiq.AbstractField
@@ -106,7 +107,6 @@ NoisyField(coupling::T, noise::N; n_freqs = noise.n_freqs, rng=Random.Xoshiro(ra
 NoisyField(coupling::T, noise::N, global_time_ref::Ref{Float64}, n_freqs::Int, rng::AbstractRNG) where {T, N} =
     NoisyField{typeof(coupling.atom), T, N}(coupling, noise, global_time_ref, n_freqs, rng, Float64[])
 
-base_coupling(nf::NoisyField) = nf.coupling
 Dynamiq.envelope(nf::NoisyField) = Dynamiq.envelope(nf.coupling)
 
 # Deepcopy with fresh RNG and buffer
@@ -142,11 +142,8 @@ end
 NOISE GENERATION - Multiple Dispatch on Noise Type
 =============================================================================#
 
-# Simple standard deviation without additional packages
-std(x) = sqrt(sum((xi - sum(x)/length(x))^2 for xi in x) / (length(x) - 1))
-
 """
-    get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan) -> (freqs, psd_values)
+    get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan; n_freqs = noise.n_freqs) -> (freqs, psd_values)
 
 Compute the one-sided laser frequency-noise power spectral density `psd_values`
 (units: Hz²/Hz) at a set of logarithmically spaced frequencies `freqs` (Hz),
@@ -160,8 +157,8 @@ given a [`LaserPhaseNoiseModel`](@ref) and a time span `tspan`.
 Returns a tuple `(freqs, psd_values)`, which can be used for phase-noise
 synthesis or for plotting.
 """
-function get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan::Vector{Float64})
-    n_freqs = noise.n_freqs
+function get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan::Vector{Float64};
+                            n_freqs::Integer = noise.n_freqs)
     dt = tspan[2] - tspan[1]
     total_duration = tspan[end] - tspan[1]
 
@@ -174,18 +171,16 @@ function get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan::Vector{Float64})
 
     freqs = exp.(range(log(f_min), log(f_max), length=n_freqs))
 
-    # The model's parameters are the one-sided PSD (Day et al., npj QI 8, 72 (2022)
-    # convention): no doubling.
-    function laser_psd_direct(f)
-        servobump_freq = noise.bump_ampl * exp(-((f - noise.bump_center)^2) / (2 * noise.bump_width^2)) +
-                         noise.bump_ampl * exp(-((f + noise.bump_center)^2) / (2 * noise.bump_width^2))
-        powerlaw_freq = noise.powerlaw_ampl * (f + 1e-10)^noise.powerlaw_exp
-        return servobump_freq + powerlaw_freq
-    end
+    return freqs, [_laser_psd(noise, f) for f in freqs]
+end
 
-    psd_values = [laser_psd_direct(f) for f in freqs]
-
-    return freqs, psd_values
+# The model's one-sided frequency-noise PSD at `f` (Hz²/Hz). Its parameters are the
+# one-sided PSD (Day et al., npj QI 8, 72 (2022) convention): no doubling.
+function _laser_psd(noise::LaserPhaseNoiseModel, f)
+    servobump_freq = noise.bump_ampl * exp(-((f - noise.bump_center)^2) / (2 * noise.bump_width^2)) +
+                     noise.bump_ampl * exp(-((f + noise.bump_center)^2) / (2 * noise.bump_width^2))
+    powerlaw_freq = noise.powerlaw_ampl * (f + 1e-10)^noise.powerlaw_exp
+    return servobump_freq + powerlaw_freq
 end
 
 """
@@ -204,7 +199,6 @@ Each sinusoidal term represents a conjugate ±frequency pair of the underlying r
 Returns `exp.(1im * phase_noise)`, which can be multiplied into a base
 amplitude profile to obtain a noisy complex envelope.
 """
-
 function generate_noise(tspan, global_offset, nf::NoisyField{A, T, LaserPhaseNoiseModel}) where {A,T}
     vals = Vector{ComplexF64}(undef, length(tspan))
     update_noise!(vals, tspan, global_offset, nf)
@@ -213,7 +207,7 @@ end
 
 function update_noise!(vals::Vector{ComplexF64}, tspan, global_offset, nf::NoisyField{A, T, LaserPhaseNoiseModel}) where {A,T}
     # Compute spectrum (fast, no caching needed)
-    freqs, psd_vals = get_noise_spectrum(nf.noise, tspan)
+    freqs, psd_vals = get_noise_spectrum(nf.noise, tspan; n_freqs = nf.n_freqs)
     dlogf = log(freqs[2] / freqs[1])
     
     n_t = length(tspan)
@@ -274,34 +268,6 @@ function Dynamiq.AmplitudeModifier(nf::NoisyField, amplitude::Vector{<:Number},
 end
 
 #=============================================================================
-UTILITY FUNCTIONS
-=============================================================================#
-
-"""
-    update_noisy_field_time_refs!(obj, global_time_ref, base_resolve_target=identity) -> obj
-
-Update time references in [`NoisyField`](@ref) objects so that their noise
-generation uses a shared `global_time_ref`.
-
-- If `obj` is a `NoisyField`, returns a new `NoisyField` with the same noise
-  model and RNG but with:
-  - `global_time_ref` set to the provided reference, and
-  - the wrapped coupling mapped through `base_resolve_target`.
-- If `obj` is not a `NoisyField`, returns it unchanged.
-
-This is called during parameter resolution inside `play` to ensure
-time-correlated noise across segments.
-"""
-function update_noisy_field_time_refs!(obj, global_time_ref, base_resolve_target = identity)
-    if obj isa NoisyField
-        mapped_field = base_resolve_target(obj.coupling)
-        return NoisyField(mapped_field, obj.noise, global_time_ref, obj.n_freqs, obj.rng)
-    else
-        return obj
-    end
-end
-
-#=============================================================================
 CONSTRUCTORS - Add Different Noise Types to Fields
 =============================================================================#
 
@@ -319,14 +285,8 @@ Arguments:
 Returns:
 
 - A single PSD value if `freqs` is a scalar, or a vector of PSD values
-  matching `freqs` otherwise.
-
-Internally this:
-
-- Constructs a time span consistent with the requested frequency range.
-- Uses [`get_noise_spectrum`](@ref) to evaluate the canonical frequency-noise
-  PSD on a grid.
-- Interpolates the result to the requested frequencies.
+  matching `freqs` otherwise: the model's PSD, as [`get_noise_spectrum`](@ref)
+  samples it for the synthesis.
 
 Example:
 ```@example
@@ -335,22 +295,8 @@ f = 10 .^ range(2, 7; length = 500) # 100 Hz to 10 MHz
 Sν = laser_freq_psd(f, noise) # frequency noise PSD in Hz^2/Hz
 ```
 """
-function laser_freq_psd(freqs, noise_model::AbstractNoiseModel)
-
-    # Estimate tspan from frequency range
-    dt = 1 / (2 * maximum(freqs))  # From Nyquist: f_max = 1/(2*dt)
-    tmax = 1 / minimum(freqs)      # From fundamental: f_min = 1/T
-    tspan = collect(range(dt,tmax; step=dt))
-
-    # Get the canonical spectrum
-    actual_freqs, actual_psd = get_noise_spectrum(noise_model, tspan)
-    
-    # Interpolate to requested frequencies
-    query_array = freqs isa Number ? [freqs] : freqs
-    result = [interp_linear(actual_freqs, actual_psd, qf) for qf in query_array]
-    
-    return freqs isa Number ? result[1] : result
-end
+laser_freq_psd(freqs, noise_model::AbstractNoiseModel) =
+    freqs isa Number ? _laser_psd(noise_model, freqs) : [_laser_psd(noise_model, f) for f in freqs]
 
 """
     laser_phase_psd(freqs, noise::AbstractNoiseModel) -> psd_phase
@@ -382,17 +328,6 @@ Sφ = laser_phase_psd(f, noise) # phase noise PSD in rad^2/Hz
 function laser_phase_psd(freqs, noise)
     Sν = laser_freq_psd(freqs, noise)
     return Sν ./ (freqs .^ 2)
-end
-
-# Simple linear interpolation helper
-function interp_linear(x_vals, y_vals, x_query)
-    if x_query <= x_vals[1]; return y_vals[1]; end
-    if x_query >= x_vals[end]; return y_vals[end]; end
-    
-    idx = searchsortedfirst(x_vals, x_query)
-    x1, x2 = x_vals[idx-1], x_vals[idx]
-    y1, y2 = y_vals[idx-1], y_vals[idx]
-    return y1 + (y2 - y1) * (x_query - x1) / (x2 - x1)
 end
 
 #=============================================================================

@@ -116,8 +116,6 @@ struct AtomWrapper{S} <: AbstractAtom
     polarizabilities::Dict{String, PolarizabilityModel}   # per-atom, over the species'
 end
 
-base_atom(wrapper::AtomWrapper) = wrapper.inner
-
 """
     getpolarizabilitymodels(atom) -> Dict{String, PolarizabilityModel}
 
@@ -212,8 +210,8 @@ _polarizability_models(a::AbstractAtom) = getpolarizabilitymodels(a)
 #------------------------------------------------------------------------------
 
 """
-    AtomWrapper{S}(; levels=nothing, x=zeros(3), v=zeros(3),
-                    x_init=nothing, v_init=nothing, 
+    AtomWrapper{S}(; levels=nothing, x=nothing, v=nothing,
+                    x_init=x, v_init=v,
                     mass=nothing, polarizabilities=nothing,
                     I=nothing)
 
@@ -221,13 +219,15 @@ Construct a parametric atomic species wrapper of type `S`, e.g.
 `AtomWrapper{:Ytterbium171}()`.
 
 Defaults for `mass` and `I` are taken from `ATOM_DEFAULTS` if not provided
-explicitly; a species with no entry there must be given both. `polarizabilities` — a `Dict` from term (`"1P1"` or `l"1P1"`) to
+explicitly; a species with no entry there must be given both. `x`, `v` are the
+starting position and velocity, shorthand for `x_init`, `v_init` (which also take a
+sampler). `polarizabilities` — a `Dict` from term (`"1P1"` or `l"1P1"`) to
 [`PolarizabilityModel`](@ref) — adds models for states the species does not ship
 and overrides those it does, for this atom only; levels match them by term as
 usual.
 """
-function AtomWrapper{S}(; levels=nothing, x=zeros(3), v=zeros(3), 
-                         x_init=nothing, v_init=nothing,
+function AtomWrapper{S}(; levels=nothing, x=nothing, v=nothing,
+                         x_init=x, v_init=v,
                          mass=nothing, I=nothing, polarizabilities=nothing) where S
     
     defaults = get(ATOM_DEFAULTS, S, nothing)
@@ -259,8 +259,8 @@ function AtomWrapper{S}(; levels=nothing, x=zeros(3), v=zeros(3),
     nlevels = levels === nothing ? 1 : length(levels)
 
     inner = NLevelAtom(nlevels;
-                       x = Vector{Float64}(x),
-                       v = Vector{Float64}(v),
+                       x = Vector{Float64}(something(x, zeros(3))),
+                       v = Vector{Float64}(something(v, zeros(3))),
                        m = m,
                        alphas = Dict{Float64, Vector{Float64}}(),  # Empty - filled by initspeciesdata!
                        lambdas = Dict{Pair{Int,Int},Float64}())
@@ -567,13 +567,14 @@ function _init_species_data!(a::AtomWrapper, inner::NLevelAtom, beams;
             "shift differs between them, but α is cached per wavelength. Give them a " *
             "common polarization, or separate them in wavelength.")
         ε = first(εs)
-        Tcache = Dict{Tuple{String,Rational{Int}},Tuple{Float64,Matrix{ComplexF64}}}()
+        Tcache = Dict{Tuple{String,Rational{Int},Rational{Int}},Tuple{Float64,Matrix{ComplexF64}}}()
         vals = zeros(ComplexF64, length(pairs))
         for (p, (i, j, F, mi, mj)) in enumerate(pairs)
             key = _level_term(a.levels[i])
             haskey(models, key) || continue
-            α2, T = get!(Tcache, (key, F)) do
-                (_alpha2_si(models[key], λ * 1e9; F = F, I = a.I), _tensor_operator(F, ε))
+            I = a.levels[i] isa FineLevel ? 0//1 : a.I     # the I = 0 picture, as on the diagonal
+            α2, T = get!(Tcache, (key, F, I)) do
+                (_alpha2_si(models[key], λ * 1e9; F = F, I = I), _tensor_operator(F, ε))
             end
             α2 == 0.0 && continue
             push!(mixable, p)
@@ -651,7 +652,8 @@ function _tensor_mixing_index!(inner::NLevelAtom, basis)
 end
 
 """
-    initialize!(atom::AtomWrapper, inner::NLevelAtom; rng=Random.default_rng(), beams=AbstractBeam[])
+    initialize!(atom::AtomWrapper, inner::NLevelAtom; rng=Random.default_rng(), beams=AbstractBeam[],
+                param_values=Dict(), q_axis=[0,0,1], tensor_pairs=:keep)
 
 Initialize an atom's position, velocity, and species-specific data based on its configuration.
 
@@ -662,13 +664,16 @@ Initialize an atom's position, velocity, and species-specific data based on its 
 # Keyword Arguments
 - `rng::AbstractRNG`: Random number generator for stochastic sampling (default: `Random.default_rng()`)
 - `beams::Vector{AbstractBeam}`: Beams for computing wavelength-dependent polarizabilities
+- `param_values`: Parameter values for parametric `x_init`/`v_init`
+- `q_axis`: Quantization axis for the tensor light shifts
+- `tensor_pairs`: Which sublevel pairs the tensor light shift mixes (see `_init_species_data!`)
 
 # Behavior
 1. **Position initialization**: If `atom.x_init` is set:
-   - If `PositionSampler`: draws random position from configured distribution
+   - If `GaussianPosition`: draws random position from configured distribution
    - If `Vector`: sets position to fixed value
 2. **Velocity initialization**: If `atom.v_init` is set:
-   - If `VelocitySampler`: draws random velocity (e.g., Maxwell-Boltzmann distribution)
+   - If `MaxwellBoltzmann`: draws random velocity from the thermal distribution
    - If `Vector`: sets velocity to fixed value
 3. **Polarizability initialization**: For species with polarizability models, computes
    α values for all beam wavelengths and stores in `inner.alpha`
@@ -681,7 +686,7 @@ Initialize an atom's position, velocity, and species-specific data based on its 
 # Initialize with thermal velocity distribution
 atom = Ytterbium171Atom(
     levels = [g, e],
-    v_init = maxwellboltzmann(T=1e-6)  # 1 μK
+    v_init = MaxwellBoltzmann(1e-6)  # 1 μK
 )
 inner = NLevelAtom(2)
 initialize!(atom, inner; beams=[tweezer_beam])
@@ -692,6 +697,7 @@ atom = Atom(
     x_init = [0.0, 0.0, 5e-6]  # 5 μm above origin
 )
 initialize!(atom, inner)
+```
 """
 function initialize!(a::AtomWrapper, inner::NLevelAtom;
                      rng          = Random.default_rng(),
@@ -740,12 +746,12 @@ function initialize!(a::AtomWrapper, inner::NLevelAtom;
 end
 
 """
-    initalize!(atom::AbstractAtom)
+    initialize!(atom::AbstractAtom; kwargs...)
 
 Convenience wrapper that initializes an AbstractAtom in place using its inner NLevelAtom.
 
-This forwards to initialize!(::AtomWrapper, ::NLevelAtom), passing atom.inner
-and the supplied beams and rng.
+This forwards to `initialize!(::AtomWrapper, ::NLevelAtom)`, passing `atom.inner`
+and the keywords.
 """
 function initialize!(atom::AbstractAtom; kwargs...)
     initialize!(atom, atom.inner; kwargs...)
@@ -782,11 +788,9 @@ function atom_summary(a::AtomWrapper)
     ty = string(getspecies(a), "Atom")
 
     labels = String[]
-    if hasfield(typeof(a), :levels)
-        for lev in getfield(a, :levels)
-            if hasfield(typeof(lev), :label)
-                push!(labels, String(getfield(lev, :label)))
-            end
+    for lev in a.levels
+        if hasfield(typeof(lev), :label)
+            push!(labels, String(getfield(lev, :label)))
         end
     end
 

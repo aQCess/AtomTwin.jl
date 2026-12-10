@@ -203,12 +203,6 @@ function _refresh_gaussian!(node::GaussianCouplingNode, c::GaussianCoupling, x,
     return c
 end
 
-function compile_node!(node::GaussianCouplingNode, basis::Basis, rng, param_values)
-    c = node._field
-    c === nothing && return build_node!(node, basis)
-    return _refresh_gaussian!(node, c, node.atom.x, param_values, rng)
-end
-
 # Updates `c`, the JOB's field, at the job's atom position `c.atom.x`. Not
 # `node._field` and `node.atom`: a multi-threaded run gives each thread a deep
 # copy of the job, and only that copy was re-initialised for this shot.
@@ -250,20 +244,6 @@ function build_node!(node::NoisyCouplingNode, basis::Basis)
     nf = NoisyField(c, node.noise)
     node._field = nf
     return nf
-end
-
-function compile_node!(node::NoisyCouplingNode, basis::Basis, rng, param_values)
-    Ω_val = ComplexF64(_resolve_node_value(node.Ω, param_values, rng))
-    if node._field === nothing
-        idx1 = node.atom.level_indices[node.transition[1]]
-        idx2 = node.atom.level_indices[node.transition[2]]
-        c  = GlobalCoupling(basis, node.atom.inner, idx1 => idx2, Ω_val)
-        c._coeff[] = ComplexF64(node.active ? 1.0 : 0.0)
-        node._field = NoisyField(c, node.noise)
-    else
-        update!(node._field.coupling, Val(:_), Ω_val)
-    end
-    return node._field
 end
 
 function recompile_node!(node::NoisyCouplingNode, nf::NoisyField, rng, param_values)
@@ -337,19 +317,6 @@ function build_node!(node::DetuningNode, basis::Basis)
     return d
 end
 
-function compile_node!(node::DetuningNode, basis::Basis, rng, param_values)
-    delta_val = _resolve_node_value(node.delta, param_values, rng)
-    if node._field === nothing
-        idx = node.atom.level_indices[node.level]
-        d = Detuning(basis, node.atom.inner, idx, -delta_val)
-        d._coeff[] = ComplexF64(node.active ? 1.0 : 0.0)
-        node._field = d
-    else
-        update!(node._field, Val(:_), delta_val)
-    end
-    return node._field
-end
-
 function recompile_node!(node::DetuningNode, d::Detuning, rng, param_values)
     delta_val = _resolve_node_value(node.delta, param_values, rng)
     update!(d, Val(:_), delta_val)
@@ -384,15 +351,6 @@ function build_node!(node::HamiltonianNode, basis::Basis)
     h._coeff[] = ComplexF64(node.active ? 1.0 : 0.0)
     node._field = h
     return h
-end
-
-function compile_node!(node::HamiltonianNode, basis::Basis, rng, param_values)
-    if node._field === nothing
-        h = Hamiltonian(node.H)
-        h._coeff[] = ComplexF64(node.active ? 1.0 : 0.0)
-        node._field = h
-    end
-    return node._field
 end
 
 function recompile_node!(node::HamiltonianNode, h::Hamiltonian, rng, param_values)
@@ -499,7 +457,7 @@ InteractionNode(V, atoms, transition; active=true) =
 
 node_output(n::InteractionNode) = n._field
 
-function _interaction_transitions(node::InteractionNode)
+function _interaction_transitions(node)     # an InteractionNode or a VdWInteractionNode
     atom1, atom2 = node.atoms
     from_tuple, to_tuple = node.transition.first, node.transition.second
     # `(from1, from2) => (to1, to2)`: atom1 does from1→to1, atom2 does from2→to2.
@@ -536,18 +494,6 @@ function build_node!(node::RatedNode, basis::Basis)
     return node._field = f
 end
 
-function compile_node!(node::RatedNode, basis::Basis, rng, param_values)
-    rate = ComplexF64(_resolve_node_value(_rate_value(node), param_values, rng))
-    f = node._field
-    if f === nothing
-        f = node._field = _new_field(node, basis, rate)
-        _reset_activity!(node, f)
-    else
-        update!(f, Val(:_), rate)
-    end
-    return f
-end
-
 # Sets the JOB's field `f` (its own copy; see `compile`) to the shot's rate. The
 # entries are written from the rate itself, not rescaled from the previous shot's,
 # so a run's numbers do not depend on which thread ran which shot.
@@ -581,41 +527,16 @@ VdWInteractionNode(C6, atoms, transition; active = true, V_cap = Inf) =
 
 node_output(n::VdWInteractionNode) = n._field
 
-function _vdw_transitions(node::VdWInteractionNode)
-    atom1, atom2 = node.atoms
-    from_tuple, to_tuple = node.transition.first, node.transition.second
-    # `(from1, from2) => (to1, to2)`, read exactly as `_interaction_transitions`
-    # does, so the two interaction forms build the same operator.
-    t1 = atom1.level_indices[from_tuple[1]] => atom1.level_indices[to_tuple[1]]
-    t2 = atom2.level_indices[from_tuple[2]] => atom2.level_indices[to_tuple[2]]
-    return t1, t2
-end
-
 function build_node!(node::VdWInteractionNode, basis::Basis)
     node._field === nothing || return node._field
     C6_val = Float64(real(ComplexF64(_resolve_node_default(node.C6))))
     atom1, atom2 = node.atoms
-    t1, t2 = _vdw_transitions(node)
+    t1, t2 = _interaction_transitions(node)     # read as `add_interaction!` reads it
     inter = VdWInteraction(basis, atom1.inner => atom2.inner, t1, t2, C6_val;
                            V_cap = node.V_cap)
     inter._amplitude[] = node.active ? 1.0 : 0.0
     node._field = inter
     return inter
-end
-
-function compile_node!(node::VdWInteractionNode, basis::Basis, rng, param_values)
-    C6_val = Float64(real(ComplexF64(_resolve_node_value(node.C6, param_values, rng))))
-    if node._field === nothing
-        atom1, atom2 = node.atoms
-        t1, t2 = _vdw_transitions(node)
-        inter = VdWInteraction(basis, atom1.inner => atom2.inner, t1, t2, C6_val;
-                               V_cap = node.V_cap)
-        inter._amplitude[] = node.active ? 1.0 : 0.0
-        node._field = inter
-    else
-        recompile_node!(node, node._field, rng, param_values)
-    end
-    return node._field
 end
 
 # `_coeff` is recomputed from the separation by `update!`; only C6 and the
@@ -796,6 +717,18 @@ function _bind_quantization_axis!(sys)
     return nothing
 end
 _bound_to_axis(Ω, axis) = Ω     # `BeamRabiFrequency`'s method is in physics/couplings.jl
+
+#=============================================================================
+COMPILE OF A FIELD NODE: build (once), then the per-shot update
+=============================================================================#
+
+function compile_node!(node::Union{RatedNode, NoisyCouplingNode, DetuningNode, HamiltonianNode,
+                                   VdWInteractionNode, GaussianCouplingNode},
+                       basis::Basis, rng, param_values)
+    f = build_node!(node, basis)
+    recompile_node!(node, f, rng, param_values)
+    return f
+end
 
 #=============================================================================
 FALLBACK RECOMPILE (non-parametric nodes need no update)

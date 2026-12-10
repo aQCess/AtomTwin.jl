@@ -4,14 +4,22 @@ using AtomTwin
 using AtomTwin.Visualization
 using GLMakie
 
+# `options` may be a Dict (unordered) or a Vector of `name => style` pairs, which
+# preserves the caller's intended draw order.
+_style_names(o::AbstractDict) = collect(keys(o))
+_style_names(o::AbstractVector) = [first(p) for p in o]
+_style_for(o::AbstractDict, k) = o[k]
+_style_for(o::AbstractVector, k) = last(o[findfirst(p -> first(p) == k, o)])
+
 """
     animate(out::NamedTuple;
             options,
-            limits = ((-100, 100), (-20, 20)),
-            sleep_time = 0.01,
-            unit = 1,
+            limits = ((-40, 40), (-15, 15)),
+            sleep_time = 0.001,
+            unit = 1e-6,
             gifname = nothing,
             framerate = 60,
+            stride = 2,
             shotidx = 1)
 
 Animate 2D trajectories extracted from simulation detector outputs using GLMakie.
@@ -30,11 +38,12 @@ and the `shotidx`-th trajectory is visualized. Positions are divided by
 
 Keyword arguments
 
-- `options`: dictionary mapping group names (keys of `out.detectors`)
-  to Makie plotting keyword arguments (e.g. marker, color).
+- `options`: dictionary (or vector of `name => style` pairs, which fixes the draw
+  order) mapping detector-name prefixes (keys of `out.detectors`) to Makie
+  plotting keyword arguments (e.g. marker, color).
 - `limits`: axis limits as `((xmin,xmax), (ymin,ymax))`.
 - `sleep_time`: delay between frames (seconds) for interactive playback.
-- `unit`: spatial scaling factor applied to x and y (default `1`).
+- `unit`: spatial scaling factor applied to x and y (default `1e-6`, µm).
 - `gifname`: if `nothing`, animate interactively; otherwise, record a
   GIF to the given file path.
 - `framerate`: frame rate used when recording a GIF.
@@ -47,14 +56,6 @@ Returns the `Figure` containing the animation. When `gifname` is set,
 frames are recorded with `record`; otherwise, frames are advanced in a
 loop with `sleep(sleep_time)` between updates.
 """
-
-# `options` may be a Dict (unordered) or a Vector of `name => style` pairs, which
-# preserves the caller's intended draw order.
-_style_names(o::AbstractDict) = collect(keys(o))
-_style_names(o::AbstractVector) = [first(p) for p in o]
-_style_for(o::AbstractDict, k) = o[k]
-_style_for(o::AbstractVector, k) = last(o[findfirst(p -> first(p) == k, o)])
-
 function AtomTwin.Visualization.animate(
     out::NamedTuple;
     options = Dict{String,NamedTuple}(),   # Dict, or an ordered Vector of `name => style` pairs

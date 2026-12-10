@@ -44,9 +44,9 @@ end
 Main constructor for a `System` from atoms and optional beams, basis,
 and detector specifications.
 
-If `basis` is not supplied it is constructed as `Basis(atoms; maxoccupations=...)`,
-where `maxoccupations` is a list of `(level, occ)` pairs specifying
-maximum local occupations per atomic level.
+If `basis` is not supplied it is the product basis of the atoms' levels, keeping
+for each `(level, occ)` pair in `maxoccupations` only the states with at most `occ`
+atoms in `level`.
 
 `initial_state` specifies the desired per-atom starting levels or
 superpositions; it is later converted to a full many-body state.
@@ -65,17 +65,15 @@ function System(atoms::Vector{<:AbstractAtom};
 
     @assert !isempty(atoms) "System requires at least one atom"
 
-    # Convert maxoccupations from (Level, Int) to (Int, Int) per atom
-    maxocc_tuples = Tuple[]
-    for atom in atoms
-        for (lvl, occ) in maxoccupations
-            idx = get(atom.level_indices, lvl, nothing)
-            idx === nothing && error("Level $lvl not found in atom.")
-            push!(maxocc_tuples, (idx, occ))
-        end
+    # `maxoccupations` counts atoms in a level, which each atom may list at its own index.
+    elements = vec(collect(Iterators.product([1:a.n for a in atoms]...)))
+    for (lvl, occ) in maxoccupations
+        idx = [get(a.level_indices, lvl, nothing) for a in atoms]
+        any(isnothing, idx) && error("Level $lvl not found in atom.")
+        filter!(el -> count(el .== idx) <= occ, elements)
     end
 
-    basis_val = isnothing(basis) ? Basis(atoms; maxoccupations=maxocc_tuples) : basis
+    basis_val = isnothing(basis) ? Basis(atoms, elements) : basis
     state_ref = Ref{Union{Nothing, Array{ComplexF64}}}(nothing)
 
     return System(atoms, beams, initial_state, state_ref, basis_val, AbstractNode[], detector_specs)
@@ -246,9 +244,9 @@ function getqstate(sys::System)
 end
 
 """
-    getmatrix(field::<:AbstractField)
+    getmatrix(field::AbstractField) -> Union{Matrix, Nothing}
 
-Return the operator matrix for a field
+Return the operator matrix of a field (its `H`), or `nothing` for a field without one.
 """
 function getmatrix(field::F) where F<:Dynamiq.AbstractField
     if hasproperty(field, :H)
@@ -325,7 +323,9 @@ function gethamiltonian(sys::System)
 end
 
 """
-    getbasis(sys:System)
+    getbasis(sys::System) -> Vector{Vector{String}}
+
+The level labels of each basis element, one per atom.
 """
 function getbasis(sys::System)
     [[sys.basis.atoms[i].levels[j].label for (i,j) in enumerate(b)] for b in sys.basis.elements]
@@ -348,43 +348,6 @@ Base.push!(sys::System, node::AbstractNode) = push!(sys.nodes, node)
 Return the `idx`-th DAG node in `sys.nodes`.
 """
 Base.getindex(sys::System, idx::Int) = sys.nodes[idx]
-
-"""
-    is_quantum(sys::System) -> Bool
-
-Return `true` if `sys` contains any quantum field objects (instances of
-`Dynamiq.AbstractField`) in its node outputs.
-
-This is used to distinguish purely classical configurations from
-fully quantum or semiclassical systems.
-"""
-is_quantum(sys::System) = any(n -> node_output(n) isa Dynamiq.AbstractField, sys.nodes)
-
-"""
-    is_classical(sys::System) -> Bool
-
-Return `true` if `sys` has no initial quantum state (`initial_state` empty), so
-that `play` without one simulates the atomic motion only.
-"""
-is_classical(sys::System) = isempty(sys.initial_state)
-
-"""
-    has_beams(sys::System) -> Bool
-
-Return `true` if `sys` has any associated `AbstractBeam` objects.
-"""
-has_beams(sys::System) = !isempty(sys.beams)
-
-"""
-    is_semiclassical(sys::System) -> Bool
-
-Return `true` if `sys` combines quantum fields with optical tweezers.
-
-A semiclassical system is one where `is_quantum(sys)` is true and
-`beams` is non-empty, corresponding to quantum internal dynamics
-coupled to classical external potentials.
-"""
-is_semiclassical(sys::System) = is_quantum(sys) && has_beams(sys)
 
 """
     Base.copy(sys::System) -> System
@@ -417,14 +380,8 @@ function Base.show(io::IO, ::MIME"text/plain", sys::System)
     det_summaries = String[]
     for d in sys.detector_specs
         ty = string(d.kind)
-        name_str = ""
-        if hasfield(typeof(d), :kwargs)
-            kw = getfield(d, :kwargs)
-            if haskey(kw, :name)
-                name_str = string(" \"", kw[:name], "\"")
-            end
-        end
-        push!(det_summaries, ty * name_str)
+        name = get(d.params, :name, "")
+        push!(det_summaries, isempty(name) ? ty : string(ty, " \"", name, "\""))
     end
 
     basis_str = has_basis ? "dim = $(sys.basis.dim)" : "none"

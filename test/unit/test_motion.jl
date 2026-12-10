@@ -160,6 +160,14 @@ end
         X = play(sys, seq; initial_state = [em[1]], shots = 3).detectors["x"]
         @test X[:, 2] == X[:, 1] && X[:, 3] == X[:, 1]
     end
+
+    ## `x`, `v` start every run, as `x_init`, `v_init` do
+    let a = Atom(; levels = [Level("g")], x = [3e-6, 0.0, 0.0], v = [0.0, 0.1, 0.0])
+        s = System(a); add_detector!(s, MotionDetectorSpec(a; name = "r"))
+        q = Sequence(1e-7); push!(q, Wait(1e-6))
+        @test play(s, q).detectors["r"][1, :] ≈ [3e-6, 1e-8]
+        @test play(s, q; savefinalstate = true).final_states == [nothing]   # no quantum state
+    end
 end
 
 @testset "emission recoil: ħk per photon, along the dipole pattern" begin

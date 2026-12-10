@@ -19,7 +19,7 @@ This enables:
 """
 
 """
-    Parameter(name::Symbol, default; std = 0.0)
+    Parameter(name::Symbol, default; std = 0.0, switchable = false)
 
 Scalar simulation parameter with an optional static-noise standard deviation.
 
@@ -27,8 +27,8 @@ Scalar simulation parameter with an optional static-noise standard deviation.
 standard deviation `std`. The default `std = 0.0` corresponds to a
 deterministic, noise‑free parameter; nonzero `std` values are typically
 used to draw static random offsets for disorder or calibration errors.
-switchable=true indicates that this parameter can be turned off for 
-error budget calculations.
+`switchable = true` marks the parameter as one an error-budget script may turn
+off; AtomTwin stores the flag and does not read it.
 
 Parameters can be combined arithmetically (e.g. `2*Ω + δ`) to build
 `ParametricExpression`s which are resolved to concrete numbers at
@@ -63,23 +63,8 @@ end
 ARITHMETIC OPERATIONS
 =============================================================================#
 
-"""
-    Parameter / ParametricExpression arithmetic
-
-Overloads `+`, `*`, `abs`, and `isless` so that combining `Parameter`s
-with numbers or with other `Parameter` / `ParametricExpression` objects
-builds new `ParametricExpression` trees instead of evaluating immediately.
-
-These expression trees are later evaluated by the parameter-resolution
-machinery, enabling concise definitions such as
-```@example
-Ω = Parameter(:Omega, 2π*1.0e6; std = 0.05e6)
-δ = Parameter(:delta, 0.0; std = 0.1e6)
-amp = 0.5 * Ω + δ
-```
-which can then be used in Hamiltonian terms or controls and sampled
-for parametric sweeps or static-noise averaging.
-"""
+# Arithmetic on a `Parameter` or `ParametricExpression` (`+`, `*`, `abs`, `isless`, …)
+# builds a `ParametricExpression` tree, evaluated when the parameters are resolved.
 
 """
     update!(obj, ::Val{name}, val)

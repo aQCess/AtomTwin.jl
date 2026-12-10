@@ -1,10 +1,12 @@
 """
 AtomTwin-layer constructor overloads for beam types.
 
-When `GaussianBeam` or `GeneralGaussianBeam` is called with `Parameter`,
-`ParametricExpression`, or `MixedPolarization` arguments, a `ParametricBeam{T}`
-is returned instead of a concrete beam. The parametric beam is resolved to a
-concrete instance at `play` time by the DAG node lifecycle.
+When `GaussianBeam` or `GeneralGaussianBeam` is called with `Parameter` or
+`ParametricExpression` arguments (or `GeneralGaussianBeam` with a `MixedPolarization`),
+a `ParametricBeam{T}` is returned instead of a concrete beam. Only the positional
+forms take them; the keyword forms (`GaussianBeam(; λ, w0, P)`, …) need numbers.
+The parametric beam is resolved to a concrete instance at `play` time by the DAG
+node lifecycle.
 """
 
 const _ParametricArg = Union{Parameter, ParametricExpression}
@@ -26,8 +28,8 @@ end
     MixedPolarization
 
 A parametric polarization that models a dominant component with a small
-admixture of an orthogonal contamination. Used as the `pol` keyword argument
-to `GeneralGaussianBeam` to represent realistic polarization impurity.
+admixture of an orthogonal contamination. Used as the `pol` argument (the 6th,
+positional) of `GeneralGaussianBeam` to represent realistic polarization impurity.
 
 The mixing amplitude `ε` may be a `Number`, `Parameter`, or
 `ParametricExpression`, enabling parametric sweeps or Monte Carlo sampling of
@@ -41,10 +43,6 @@ pol  = MixedPolarization([0, 1im, 1]/√2, epol; k=[1,0,0])  # pol_perp = k × p
 pol  = MixedPolarization([1, 0, 0], [0, 1, 0], epol)        # explicit pol_perp
 beam = GeneralGaussianBeam(λ, w0x, w0y, P, [1,0,0], pol; r0=r0)
 ```
-
-Future derived-value types (e.g. `BeamACStarkShift` for light-shift detunings)
-follow the same pattern: a struct with `_resolve_node_default` and
-`_resolve_node_value` methods.
 """
 struct MixedPolarization
     pol_main::Vector{ComplexF64}

@@ -93,7 +93,6 @@ function precompute!(j::Jump, ::Type{<:AbstractMatrix})
         d = zeros(Float64, n)
 
         vals = nonzeros(L)
-        rows = rowvals(L)
         @inbounds for col in 1:n
             for p in nzrange(L, col)
                 v = vals[p]
@@ -139,7 +138,7 @@ mutable struct PlanarCoupling{A} <: AbstractField
 end
 
 """
-    update!(drive::PlanarCoupling, step)
+    update!(drive::PlanarCoupling, t)
 
 Update the complex amplitude of a planar coupling using the current atomic
 position and beam wavevector. This is typically called by the time integrator.
@@ -182,7 +181,7 @@ GlobalCoupling(b, atom, transition, rate::Float64) =
     GlobalCoupling(b, atom, transition, Complex(rate))
 
 """
-    update!(d::GlobalCoupling, step)
+    update!(d::GlobalCoupling, t)
 
 No-op update for global couplings. The coefficient is assumed to be
 handled externally or remain constant in time.
@@ -192,7 +191,8 @@ update!(d::GlobalCoupling, ::Real) = nothing
 """
     GaussianCoupling
 
-Coupling with spatially-varying Rabi rate for a `GaussianBeam` or `GeneralGaussianBeam`.
+Coupling with spatially-varying Rabi rate for a `GaussianBeam`, `GeneralGaussianBeam`
+or `SuperGaussianBeam`.
 
 At build time, Ω₀ (peak Rabi frequency at the atom's position) and E₀ = `efield_scalar(beam, atom.x)`
 are computed once. Each solver timestep `update!` recomputes only the scalar field envelope
@@ -228,7 +228,7 @@ function GaussianCoupling(b::Basis, atom, transition::Pair{Int,Int},
 end
 
 """
-    update!(f::GaussianCoupling, step)
+    update!(f::GaussianCoupling, t)
 
 Compute `_coeff[] = _amplitude[] × efield_scalar(beam, x) / E₀`.
 
@@ -267,7 +267,7 @@ mutable struct BlockadeCoupling{A} <: AbstractField
 end
 
 """
-    update!(d::BlockadeCoupling, step)
+    update!(d::BlockadeCoupling, t)
 
 No-op update for blockade couplings. The blockade effect is encoded in
 the static operator `H`.
@@ -295,7 +295,7 @@ struct Detuning{A} <: AbstractField
 end
 
 """
-    update!(::Detuning, step)
+    update!(::Detuning, t)
 
 No-op update for static detuning terms. The coefficient remains fixed.
 """
@@ -330,7 +330,7 @@ mutable struct Hamiltonian <: AbstractField
 end
 
 """
-    update!(::Hamiltonian, step)
+    update!(::Hamiltonian, t)
 
 No-op update: the operator is static and its coefficient is handled by the
 instruction layer (constant `1` unless pulsed).
@@ -471,7 +471,7 @@ function set_alpha!(f::StarkShiftACTensor, α::Vector{ComplexF64})
 end
 
 """
-    update!(f::StarkShiftAC, step)
+    update!(f::StarkShiftAC, t)
 
 Update the AC Stark shift coefficient from the instantaneous beam
 intensity at the atomic position: the term is `_peak_shift × I(x)/I₀`, the level's
@@ -513,13 +513,12 @@ mutable struct Interaction{A} <: AbstractField
 end
 
 """
-    update!(d::Interaction, step)
+    update!(d::Interaction, t)
 
 No-op update for static pairwise interactions. The operator is fixed
 and its coefficient is assumed constant unless modified externally.
 """
-function update!(d::Interaction{A}, ::Real) where A
-end
+update!(d::Interaction, ::Real) = nothing
 
 """
     VdWInteraction(b, atoms, transition1, transition2, C6; V_cap=Inf)
@@ -575,6 +574,10 @@ function update!(d::VdWInteraction, ::Real)
     return nothing
 end
 
+# The fields whose `update!` recomputes `_coeff` from geometry (see `envelope`).
+const GeometricField = Union{PlanarCoupling, GaussianCoupling, StarkShiftAC,
+                             StarkShiftACTensor, VdWInteraction}
+
 """
     envelope(f) -> Base.RefValue{ComplexF64}
 
@@ -590,9 +593,7 @@ written there, leaving it permanently on. Those keep the commanded amplitude in
 product current when the amplitude is written between updates.
 """
 envelope(f) = f._coeff
-envelope(f::Union{PlanarCoupling, GaussianCoupling, StarkShiftAC, StarkShiftACTensor,
-                  VdWInteraction}) =
-    Envelope(f._amplitude, f._coeff, f._geom)
+envelope(f::GeometricField) = Envelope(f._amplitude, f._coeff, f._geom)
 
 """
     Envelope
@@ -747,45 +748,5 @@ function Base.show(io::IO, ::MIME"text/plain", f::AbstractField)
     H = f.H
     println(io, "└─ H:          ",
             H.dim, "×", H.dim,
-            " operator (", length(H.forward) + length(H.reverse), " nonzero elements")
-end
-
-function Base.show(io::IO, d::AbstractDissipator)
-    T = typeof(d)
-    print(io, "AtomTwin.$(nameof(T))(")
-
-    if hasfield(T, :transition)
-        tr = getfield(d, :transition)
-        i, j = tr isa Pair ? (tr.first, tr.second) : tr
-        print(io, "$(i)→$(j)")
-    elseif hasfield(T, :level)
-        print(io, "level=$(getfield(d, :level))")
-    end
-
-    if hasfield(T, :rate)
-        print(io, ", Ω=$(getfield(d, :rate))")
-    end
-
-    print(io, ")")
-end
-
-function Base.show(io::IO, ::MIME"text/plain", d::AbstractDissipator)
-    println(io, sprint(show, d))
-
-    T = typeof(d)
-
-    if hasfield(T, :transition)
-        tr = getfield(d, :transition)
-        i, j = tr isa Pair ? (tr.first, tr.second) : tr
-        println(io, "├─ Transition: $(i) → $(j)")
-    elseif hasfield(T, :level)
-        println(io, "├─ Level:      ", getfield(d, :level))
-    end
-
-    println(io, "├─ Coefficient: ", getfield(d, :_coeff)[])
-
-    J = getfield(d, :J)
-    println(io, "└─ J:        ",
-            J.dim, "×", J.dim,
-            " operator (", length(J.forward) + length(J.reverse), " nonzero elements")
+            " operator (", length(H.forward) + length(H.reverse), " nonzero elements)")
 end

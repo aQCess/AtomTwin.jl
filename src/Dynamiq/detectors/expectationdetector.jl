@@ -61,7 +61,7 @@ operator `op` (an `Op` in the system basis). From AtomTwin, pass a symbolic
 `Operator` to `ExpectationDetectorSpec(sys, atom, O)` instead.
 
 Only the operator is required here; the quantum state is retrieved from the
-system at build time via `build_detectors`. Unlike the population/coherence
+system at build time via `build_detector`. Unlike the population/coherence
 specs, the primary observable is the operator itself, so `op` is carried in the
 spec's `obj` slot and is *not* resolved through `resolve_target` (operators are
 basis-global and unaffected by per-shot atom copies).
@@ -98,17 +98,8 @@ For a pure state \\(\\vert\\psi\\rangle\\), \\(\\langle O\\rangle =
 sparse `O` triplets. For a density matrix \\(\\rho\\), \\(\\langle O\\rangle =
 \\mathrm{Tr}(O\\rho) = \\sum_{ij} O_{ij}\\,\\rho_{ji}\\).
 """
-function write!(d::ExpectationDetector{Vector{ComplexF64},V,T}, i::Int) where {V,T}
-    ψ = d.qstate
-    a = 0.0 + 0.0im
-    @inbounds for (r, c, v) in d.O.forward
-        a += conj(ψ[r]) * v * ψ[c]
-    end
-    @inbounds for (r, c, u) in d.O.reverse
-        a += conj(ψ[r]) * u * ψ[c]
-    end
-    d.vals[i] = a
-end
+write!(d::ExpectationDetector{Vector{ComplexF64},V,T}, i::Int) where {V,T} =
+    (d.vals[i] = expect(d.O, d.qstate))
 
 function write!(d::ExpectationDetector{Matrix{ComplexF64},V,T}, i::Int) where {V,T}
     ρ = d.qstate

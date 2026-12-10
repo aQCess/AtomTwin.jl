@@ -124,14 +124,15 @@ end
 
     gm = HyperfineManifold(0//1, 0; label = "¹S₀", term = l"1S0", g_F = 0.0)
     em = HyperfineManifold(1//1, 1; label = "³P₁", term = l"3P1", g_F = 1.5)
-    function shifted(active)
+    function shifted(active; switch = false)
         yb = Ytterbium174Atom(; levels = [gm[0], em[0]])
         tw = GaussianBeam(λ = 767e-9, w0 = 1e-6, P = 50e-3, pol = [0, 0, 1.0])
         s = System(yb, tw)
-        add_light_shift!(s, yb, [gm[0], em[0]], tw; active = active)
+        ls = add_light_shift!(s, yb, [gm[0], em[0]], tw; active = active)
         c = add_coupling!(s, yb, gm[0] => em[0], 2π * 1e6; active = false)
         add_detector!(s, PopulationDetectorSpec(yb, em[0]; name = "Pe"))
         q = Sequence(1e-9)
+        switch && push!(q, On(ls))
         @sequence q begin
             Pulse([c], 0.5e-6)
         end
@@ -139,6 +140,7 @@ end
     end
     @test shifted(false) ≈ 1 atol = 1e-6             # on resonance: unshifted
     @test shifted(true) < 1e-2                       # shifted off resonance
+    @test shifted(false; switch = true) ≈ shifted(true)   # the returned fields switch it
 end
 
 @testset "every shot and run starts from its declared state" begin
@@ -392,6 +394,9 @@ end
     end
     M2 = applied(2 * H, cis(0.3)); @test M2 ≈ M2'
     @test applied(2 * H, cis(0.3)) ≈ 2 * applied(H, cis(0.3))
+    g, e, r = Level("g"), Level("e"), Level("r")          # `maxoccupations` counts by level
+    s = System([Atom(; levels = [g, e, r]), Atom(; levels = [r, g])]; maxoccupations = [(r, 1)])
+    @test s.basis.dim == 5 && ["r", "r"] ∉ getbasis(s)
 end
 
 @testset "an instant retune moves the atom in a quantum run, at second order" begin
@@ -488,6 +493,7 @@ end
     a = Atom(; levels = [g, e]); s = System(a)
     add_detector!(s, PopulationDetectorSpec(a, g))
     @test_throws ArgumentError add_detector!(s, PopulationDetectorSpec(a, e))
+    @test_throws ArgumentError add_detector!(System(a), [PopulationDetectorSpec(a, g), PopulationDetectorSpec(a, e)])
     add_detector!(s, PopulationDetectorSpec(a, e; name = "Pe"))
     @test length(s.detector_specs) == 2
     pw = PlanarBeam(759e-9, 1e9, [0.0, 0, 1], [1.0, 0, 0])

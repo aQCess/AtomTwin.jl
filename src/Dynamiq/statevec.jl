@@ -51,7 +51,6 @@ struct Basis{N}
     that are reused when building single-atom operators.
     """
     function Basis(atoms::Vector; maxoccupations = [])
-        # @assert allunique(atoms)
         elements = [collect(Iterators.product([1:a.n for a in atoms]...))...]
 
         # Filter elements based on maxoccupations
@@ -136,44 +135,21 @@ struct Op
     """
         Op(A::SparseMatrixCSC)
 
-    Construct an `Op` from a sparse matrix `A`, treating `A` as a general
-    (forward-only) operator.
+    Construct an `Op` from a sparse (real or complex) matrix `A`, treating `A` as a
+    general (forward-only) operator.
     """
-    function Op(A::SparseMatrixCSC{<:Complex,Int})
+    function Op(A::SparseMatrixCSC{<:Number,Int})
         i, j, v = findnz(A)
         forward = collect(zip(i, j, ComplexF64.(v)))
         new(forward, Tuple{Int,Int,ComplexF64}[], A.n)
     end
 
     """
-        Op(A::AbstractMatrix{<:Complex})
+        Op(A::AbstractMatrix)
 
-    Construct an `Op` from a dense complex matrix by promoting to a sparse form.
+    Construct an `Op` from a dense (real or complex) matrix via its sparse form.
     """
-    function Op(A::AbstractMatrix{<:Complex})
-        Op(sparse(A))
-    end
-
-    """
-        Op(A::SparseMatrixCSC{<:Real})
-
-    Construct an `Op` from a real sparse matrix by promoting entries to `ComplexF64`.
-    """
-    function Op(A::SparseMatrixCSC{<:Real,Int})
-        i, j, v = findnz(A)
-        forward = collect(zip(i, j, ComplexF64.(v)))
-        new(forward, Tuple{Int,Int,ComplexF64}[], A.n)
-    end
-
-    """
-        Op(A::AbstractMatrix{<:Real})
-
-    Construct an `Op` from a real dense matrix by promoting to complex and
-    converting to sparse format.
-    """
-    function Op(A::AbstractMatrix{<:Real})
-        Op(sparse(ComplexF64.(A)))
-    end
+    Op(A::AbstractMatrix{<:Number}) = Op(sparse(A))
 end
 
 # High-level constructors analogous to the original Op2 ones,
@@ -415,9 +391,8 @@ function operator1(b::Basis, atoms::Vector{<:AbstractAtom},
         i = Int[]
         j = Int[]
         # The partner of `b1` is not searched for but computed: it is `b1` with
-        # site `atomidx` set to `lvl1`, which satisfies `issame(b1, b2,
-        # except = [atomidx])` by construction. One pass plus an O(1) lookup
-        # therefore replaces a scan over every pair of basis elements.
+        # site `atomidx` set to `lvl1`. One pass plus an O(1) lookup replaces a
+        # scan over every pair of basis elements.
         for (x, b1) in enumerate(b.elements)
             b1[atomidx] == lvl2 || continue
             b2 = Base.setindex(b1, lvl1, atomidx)
@@ -487,25 +462,6 @@ function operator2(b::Basis,
     end
 
     return forward, reverse
-end
-
-"""
-    issame(b1, b2; except = [])
-
-Check whether two basis elements `b1` and `b2` match on all sites
-except those in `except`.
-
-Used internally when constructing local operators on a many-body basis.
-"""
-function issame(b1, b2; except = [])
-    @assert length(b1) == length(b2)
-    res = true
-    for idx in 1:length(b1)
-        if !issubset(idx, except)
-            res *= b1[idx] == b2[idx]
-        end
-    end
-    return res
 end
 
 #------------------------------------------------------------------------------

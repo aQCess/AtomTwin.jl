@@ -33,6 +33,7 @@ workflows with repeated executions, consider using [`compile`](@ref) followed by
 - `density_matrix::Bool = false`: Use density matrix formalism if `true`, statevector if `false`
 - `savefinalstate::Bool = false`: Include final quantum states in output (increases memory usage)
 - `rng::AbstractRNG = Random.default_rng()`: Random number generator for reproducible simulations
+- `parallel_thresh::Int = 4`: Fewest shots that are spread over threads
 - `shot_callback::Union{Nothing,Function} = nothing`: Optional callback invoked after each completed
   trajectory as `shot_callback(shot, shots)`, where `shot` is the 1-based index and `shots` is the
   total. Useful for progress reporting (e.g. `shot_callback = (s,n) -> @printf "shot %d/%d\\n" s n`).
@@ -62,7 +63,7 @@ Returns a `NamedTuple` with the following fields:
 - The run works on a private copy of `sys` (see [`compile`](@ref)): the system's
   fields and atoms are as declared before and after `play`
 - Detector measurements occur at the **end** of each timestep, not the beginning
-- Multi-shot simulations use parallel execution when `shots ≥ 4` and `Threads.nthreads() > 1`,
+- Multi-shot simulations use parallel execution when `shots ≥ parallel_thresh` and `Threads.nthreads() > 1`,
   and run serially when `play` is itself called inside a `Threads.@threads` loop
 - Classical systems (no quantum state) skip quantum evolution and only simulate atomic motion
 
@@ -123,7 +124,7 @@ end
 
 function _execute_shot!(shot, local_job, shot_rng, all_outputs_vec,
                         det_names, n_detectors, final_states, savefinalstate;
-                        frozen::Bool = false, kwargs...)
+                        frozen::Bool = false)
 
     result = _play(local_job; rng=shot_rng, savefinalstate=savefinalstate, frozen=frozen)
     
@@ -333,7 +334,7 @@ function _play_shots(job::SimulationJob;
                 recompile!(local_job; rng=shot_rngs[shot], kwargs...)
             _execute_shot!(shot, local_job, shot_rngs[shot],
                         all_outputs_vec, det_names, n_detectors, final_states,
-                        savefinalstate; frozen = frozen, kwargs...)
+                        savefinalstate; frozen = frozen)
             shot_callback !== nothing && shot_callback(shot, shots)
         end
     else
@@ -342,7 +343,7 @@ function _play_shots(job::SimulationJob;
                 recompile!(job; rng=shot_rngs[shot], kwargs...)
             _execute_shot!(shot, job, shot_rngs[shot],
                         all_outputs_vec, det_names, n_detectors, final_states,
-                        savefinalstate; frozen = frozen, kwargs...)
+                        savefinalstate; frozen = frozen)
             shot_callback !== nothing && shot_callback(shot, shots)
         end
     end
@@ -432,7 +433,7 @@ function _play(job::SimulationJob;
         end
     end
 
-    final_state = savefinalstate ? copy(job.state) : nothing
+    final_state = savefinalstate && job.state !== nothing ? copy(job.state) : nothing
     return (detectors = _detector_outputs(job), times = job.times, final_state = final_state)
 end
 

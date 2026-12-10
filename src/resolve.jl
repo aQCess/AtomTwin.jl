@@ -28,25 +28,6 @@ function resolve(obj, param_values; cache=nothing, rng=Random.default_rng())
 end
 
 """
-    _resolve(x::Number, param_values, cache::IdDict, rng)
-
-Internal helper: numbers are already concrete and are returned unchanged.
-"""
-function _resolve(x::Number, param_values, cache::IdDict, rng) x end
-
-"""
-    _resolve(x::String, param_values, cache::IdDict, rng)
-    _resolve(x::Symbol, param_values, cache::IdDict, rng)
-    _resolve(x::Function, param_values, cache::IdDict, rng)
-
-Internal helpers: symbols and functions are treated as already-resolved
-primitives and returned unchanged.
-"""
-function _resolve(x::String, param_values, cache::IdDict, rng) x end
-function _resolve(x::Symbol, param_values, cache::IdDict, rng) x end
-function _resolve(x::Function, param_values, cache::IdDict, rng) x end
-
-"""
     _resolve(b::AbstractBeam, param_values, cache::IdDict, rng)
 
 Resolve a concrete beam to a **private copy** (cached per original beam), so the
@@ -196,16 +177,10 @@ end
 """
     _resolve(b::ParametricBeam{T}, param_values, cache::IdDict, rng) where T
 
-Resolve a `ParametricBeam{T}` by resolving all parametric arguments and
-constructing a concrete beam of type `T`.
+Resolve a `ParametricBeam{T}` by resolving all parametric arguments (a
+`MixedPolarization` included) and constructing a concrete beam of type `T`.
 """
-function _resolve(b::ParametricBeam{T}, param_values, cache::IdDict, rng) where T
-    resolved_args = [_resolve(arg, param_values, cache, rng) for arg in b.args]
-    resolved_kwargs = NamedTuple{keys(b.kwargs)}(
-        [_resolve(val, param_values, cache, rng) for val in values(b.kwargs)]
-    )
-    T(resolved_args...; resolved_kwargs...)
-end
+_resolve(b::ParametricBeam, param_values, cache::IdDict, rng) = _resolve_beam(b, param_values, rng)
 
 """
     _resolve(sys::System, param_values, cache::IdDict, rng)
@@ -236,18 +211,11 @@ Resolve a scalar `Parameter` to a concrete numeric value.
 
 If `param_values` contains an entry for `p.name`, that value (or
 parameter) overrides the default `p.default` / `p.std`. A nonzero
-`std` leads to a random draw `mean + randn(rng)*std`, enabling static
-noise sampling; otherwise the mean value is returned.
+`std` leads to a random draw `mean + randn(rng)*std` (per component for a vector),
+enabling static noise sampling; otherwise the mean value is returned. The same
+resolver as the DAG's, `_resolve_node_value`.
 """
-function _resolve(p::Parameter, param_values, cache::IdDict, rng)
-    if haskey(param_values, p.name)
-        val = param_values[p.name]
-        mean_val, std_val = val isa Parameter ? (val.default, val.std) : (val, 0)
-    else
-        mean_val, std_val = p.default, p.std
-    end
-    std_val != 0 ? mean_val + randn(rng) * std_val : mean_val
-end
+_resolve(p::Parameter, param_values, cache::IdDict, rng) = _resolve_node_value(p, param_values, rng)
 
 """
     _resolve(expr::ParametricExpression, param_values, cache::IdDict, rng)
@@ -258,7 +226,7 @@ and then applying the encoded operation.
 The operations are those of the DAG resolvers, [`_apply_op`](@ref).
 """
 _resolve(expr::ParametricExpression, param_values, cache::IdDict, rng) =
-    _apply_op(expr.op, [_resolve(arg, param_values, cache, rng) for arg in expr.args])
+    _resolve_node_value(expr, param_values, rng)
 
 """
     _resolve(obj, param_values, cache::IdDict, rng)

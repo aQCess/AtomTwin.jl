@@ -22,7 +22,7 @@ and a change to the `System` after `compile` takes effect at the next `compile`.
 
 # Per-Instruction Customization
 
-When the `Sequence` has per-instruction overrides (e.g., `push!(seq, Pulse(...); dt=1e-9)`),
+When the `Sequence` has per-instruction overrides (e.g., `push!(seq, Pulse(...; dt=1e-9))`),
 the `SimulationJob` builds heterogeneous time grids:
 - Each instruction gets its own `local_tspans[i]` with the appropriate timestep
 - Downsampling is applied per-instruction via `downsamples[i]`
@@ -30,8 +30,6 @@ the `SimulationJob` builds heterogeneous time grids:
 
 # Performance Notes
 - Detector types are automatically concretized for optimal performance
-- Multiple shots write directly to preallocated matrix columns (zero-copy)
-- Output views avoid allocations when accessing results
 - Per-instruction customization has negligible overhead (computed at compile time)
 """
 struct SimulationJob{S}
@@ -167,7 +165,6 @@ _detector_outputs(job) = Dict{String, Any}(
     name => haskey(job.detector_grids, name) ? _on_detector_grid(vals, job.detector_grids[name]) : vals
     for (name, vals) in job.detector_outputs)
 
-_tovector(state::AbstractLevel) = [state]
 _tovector(state::Tuple) = collect(state)
 _tovector(state::AbstractVector) = state
 _tovector(state::AbstractMatrix) = state     # a density matrix in the basis
@@ -178,8 +175,21 @@ _tovector(state) = [state]
 # silently losing a noisy system's Hamiltonian.
 _hamiltonian_source(f) = hasproperty(f, :coupling) ? f.coupling : f
 
+# `On`/`Off`/`Pulse` switch a beam through the job's copy of it, which exists only for
+# the System's beams (in `cache` by now): any other beam would switch a copy nothing reads.
+_switched(inst::Union{On, Off, Pulse}) = inst.couplings
+_switched(inst::Parallel) = mapreduce(_switched, vcat, inst.parts; init = Any[])
+_switched(::AbstractInstruction) = Any[]
+function _check_switched_beams(seq, cache)
+    for inst in seq, c in _switched(inst)
+        c isa AbstractBeam && !haskey(cache, c) && throw(ArgumentError(
+            "On/Off/Pulse switch a beam of the System (its light shift and force); this " *
+            "$(nameof(typeof(c))) is not one. To switch a drive, switch its coupling."))
+    end
+end
+
 """
-    _derive_dt(seq, fields) -> Float64
+    _derive_dt(seq, fields; integrator = Chebyshev()) -> Float64
 
 Pick a solver step for a `Sequence` built without an explicit `dt`.
 
@@ -200,20 +210,6 @@ The accuracy-derived step from `Dynamiq.suggested_dt` still applies where it is
 The step need not divide any instruction's duration: `stepgrid` adjusts it per
 instruction so every duration is realised exactly.
 """
-
-# `On`/`Off`/`Pulse` switch a beam through the job's copy of it, which exists only for
-# the System's beams (in `cache` by now): any other beam would switch a copy nothing reads.
-_switched(inst::Union{On, Off, Pulse}) = inst.couplings
-_switched(inst::Parallel) = mapreduce(_switched, vcat, inst.parts; init = Any[])
-_switched(::AbstractInstruction) = Any[]
-function _check_switched_beams(seq, cache)
-    for inst in seq, c in _switched(inst)
-        c isa AbstractBeam && !haskey(cache, c) && throw(ArgumentError(
-            "On/Off/Pulse switch a beam of the System (its light shift and force); this " *
-            "$(nameof(typeof(c))) is not one. To switch a drive, switch its coupling."))
-    end
-end
-
 function _derive_dt(seq::Sequence, fields;
                     integrator::Dynamiq.AbstractIntegrator = Dynamiq.Chebyshev())
     # `NoisyField` WRAPS a coupling rather than carrying `H` itself, so a plain
@@ -299,8 +295,8 @@ overrides, enabling cost optimization across protocol phases.
 
 ```julia
 seq = Sequence(1e-8; downsample=1)
-push!(seq, Pulse(...); dt=1e-9)      # fine timestep for accuracy
-push!(seq, Wait(1e-6); downsample=10) # coarse output for efficiency
+push!(seq, Pulse(...; dt=1e-9))       # fine timestep for accuracy
+push!(seq, Wait(1e-6; downsample=10))  # coarse output for efficiency
 job = compile(sys, seq)  # builds per-instruction time grids automatically
 ```
 
@@ -320,6 +316,7 @@ function compile(user_sys::System, seq::Sequence;
     kwargs...)
 
     isempty(seq) && throw(ArgumentError("compile: the sequence has no instructions"))
+    initial_state = _tovector(initial_state)
     param_values = _parameter_values(kwargs)
     # A keyword may name any Parameter of the system or the sequence; a replay only the
     # system's, since instructions are resolved here only.
@@ -418,15 +415,11 @@ function compile(user_sys::System, seq::Sequence;
         end
     end
     resolved_fields = [obj for obj in resolved_fields]   # eltype inferred from content
-
-    # Create global time reference for noisy fields
-    global_time_ref = Ref(0.0)
+    # Again after Phase 3: a `LightShiftNode` builds a new field at every `compile`.
+    _bind_node_outputs!(cache, user_sys, sys)
 
     # Resolver function that uses the SAME cache for pointer sharing
-    resolve_target = obj -> begin
-        resolved_obj = resolve(obj, param_values; cache=cache, rng=rng)
-        return update_noisy_field_time_refs!(resolved_obj, global_time_ref)
-    end
+    resolve_target = obj -> resolve(obj, param_values; cache=cache, rng=rng)
 
     # Initialize quantum state
     if !isempty(initial_state)
@@ -727,18 +720,24 @@ end
 # immutable structs (`Detuning` is one).
 function _handle_map(user_sys::System, sys::System)
     cache = IdDict{Any, Any}()
-    bind!(u, c) = (cache[u] = c; cache[c] = c)
-    for (u, c) in zip(user_sys.nodes, sys.nodes)
-        fu, fc = node_output(u), node_output(c)
-        (fu isa AtomTwin.Dynamiq.AbstractField || fu isa Jump) && bind!(fu, fc)
-        fu isa NoisyField && bind!(fu.coupling, fc.coupling)
-    end
+    _bind_node_outputs!(cache, user_sys, sys)
     for (u, c) in zip(user_sys.beams, sys.beams)
-        bind!(u, c)
+        _bind!(cache, u, c)
     end
     for (u, c) in zip(user_sys.atoms, sys.atoms)
-        bind!(u, c)
-        bind!(u.inner, c.inner)
+        _bind!(cache, u, c)
+        _bind!(cache, u.inner, c.inner)
+    end
+    return cache
+end
+
+_bind!(cache, u, c) = (cache[u] = c; cache[c] = c)
+
+function _bind_node_outputs!(cache, user_sys::System, sys::System)
+    for (u, c) in zip(user_sys.nodes, sys.nodes)
+        fu, fc = node_output(u), node_output(c)
+        (fu isa AtomTwin.Dynamiq.AbstractField || fu isa Jump) && _bind!(cache, fu, fc)
+        fu isa NoisyField && _bind!(cache, fu.coupling, fc.coupling)
     end
     return cache
 end

@@ -16,6 +16,7 @@ Fields:
 - `I0::Float64`: Peak intensity at the waist.
 - `w0z::Float64`: Effective axial waist (harmonic approximation) in meters.
 - `r0::Vector{Float64}`: Beam center position \\((x_0, y_0, z_0)\\).
+- `pol::Vector{ComplexF64}`: Unit polarization vector in global coordinates.
 - `_coeff::Base.RefValue{ComplexF64}`: Complex amplitude envelope used by
   time-dependent modifiers.
 
@@ -110,7 +111,7 @@ amplitude `_coeff`. Used by `recompile!` to undo per-shot beam motion/ramps
 (`MoveModifier`, `PositionModifier`, `AmplitudeModifier`) so trajectories start
 from identical beam configurations. `b` and `snapshot` must be the same type.
 """
-function restore_beam!(b::GaussianBeam, snapshot::GaussianBeam)
+function restore_beam!(b::T, snapshot::T) where {T<:AbstractBeam}
     @inbounds for i in eachindex(b.r0)
         b.r0[i] = snapshot.r0[i]
     end
@@ -335,7 +336,7 @@ Fields:
 - `k::Vector{Float64}`: Propagation direction (normalized).
 - `u::Vector{Float64}`: Local x axis (perpendicular to `k`).
 - `v::Vector{Float64}`: Local y axis (perpendicular to `k` and `u`).
-- `pol::Vector{complexF64}`: complex polarization vector in global coordinates
+- `pol::Vector{ComplexF64}`: Complex polarization vector in global coordinates.
 - `_coeff::Base.RefValue{ComplexF64}`: Complex amplitude envelope.
 
 The beam profile is elliptical in the transverse plane spanned by `u` and `v`.
@@ -454,34 +455,20 @@ end
 
 
 """
-    restore_beam!(b::GeneralGaussianBeam, snapshot)
+    local_coords(r, b) -> (x′, y′, z′)
 
-Reset the mutable runtime state (`r0`, `_coeff`) of `b` in place to that of
-`snapshot`. See [`restore_beam!`](@ref) for `GaussianBeam`.
+Convert a global position `r` into the local coordinates \\((x', y', z')\\) of an
+oriented beam (`GeneralGaussianBeam`, `SuperGaussianBeam`): the transverse axes
+`b.u`, `b.v` and the propagation direction `b.k`, about the focus `b.r0`.
 """
-function restore_beam!(b::GeneralGaussianBeam, snapshot::GeneralGaussianBeam)
-    @inbounds for i in eachindex(b.r0)
-        b.r0[i] = snapshot.r0[i]
-    end
-    b._coeff[] = snapshot._coeff[]
-    return b
-end
-
-"""
-    local_coords(r, b) -> (x′, y′)
-
-Convert a global position `r` into local transverse coordinates \\((x', y')\\)
-in the frame defined by a `GeneralGaussianBeam`.
-
-The local z coordinate \\(z'\\) is the projection along `b.k`.
-"""
-@inline function local_coords(r::Vector{Float64}, b::GeneralGaussianBeam)
+@inline function local_coords(r::Vector{Float64}, b)
     @inbounds begin
         d1 = r[1] - b.r0[1]; d2 = r[2] - b.r0[2]; d3 = r[3] - b.r0[3]
         x′ = d1 * b.u[1] + d2 * b.u[2] + d3 * b.u[3]
         y′ = d1 * b.v[1] + d2 * b.v[2] + d3 * b.v[3]
+        z′ = d1 * b.k[1] + d2 * b.k[2] + d3 * b.k[3]
     end
-    return x′, y′
+    return x′, y′, z′
 end
 
 """
@@ -502,8 +489,7 @@ for the field of [`Efield`](@ref). Zero outside the 8-waist cutoff ellipse
 \\(x'^2 / w_x^2 + y'^2 / w_y^2 > 16\\).
 """
 @inline function intensity(b::GeneralGaussianBeam, r::Vector{Float64})
-    x′, y′ = local_coords(r, b)
-    z′ = sum((r[i] - b.r0[i]) * b.k[i] for i in 1:3)
+    x′, y′, z′ = local_coords(r, b)
     wx2, wy2 = _waists2(b, z′)
 
     q = x′^2 / wx2 + y′^2 / wy2
@@ -529,8 +515,7 @@ mapped back to global coordinates via the local axes `u`, `v` and `k`.
 Returns a tuple of three real numbers.
 """
 @inline function dIdx(b::GeneralGaussianBeam, r::Vector{Float64})
-    x′, y′ = local_coords(r, b)
-    z′ = sum((r[i] - b.r0[i]) * b.k[i] for i in 1:3)
+    x′, y′, z′ = local_coords(r, b)
     wx2, wy2 = _waists2(b, z′)
 
     q = x′^2 / wx2 + y′^2 / wy2
@@ -599,44 +584,7 @@ Returns zero if the point lies outside the 8-waist cutoff ellipse.
 
 - `E::ComplexF64`: Complex electric field at `r`.
 """
-@inline function Efield(b::GeneralGaussianBeam, r::Vector{Float64})
-    x′, y′ = local_coords(r, b)
-    z′ = sum((r[i] - b.r0[i]) * b.k[i] for i in 1:3)
-
-    λ = b.λ
-    w0x, w0y = b.w0x, b.w0y
-    k = 2π / λ
-    zRx = π * w0x^2 / λ
-    zRy = π * w0y^2 / λ
-
-    wx2 = w0x^2 * (1 + (z′ / zRx)^2)
-    wy2 = w0y^2 * (1 + (z′ / zRy)^2)
-    wx = sqrt(wx2)
-    wy = sqrt(wy2)
-
-    cutoff = x′^2 / wx2 + y′^2 / wy2
-    if cutoff > 16
-        return ComplexF64[0.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im]
-    end
-
-    Rx = z′ == 0.0 ? Inf : z′ * (1 + (zRx / z′)^2)
-    Ry = z′ == 0.0 ? Inf : z′ * (1 + (zRy / z′)^2)
-    ζx = atan(z′ / zRx)
-    ζy = atan(z′ / zRy)
-
-    amp = sqrt(2/(c*ε0)) * sqrt(b.I0) * sqrt((w0x / wx) * (w0y / wy))
-    G = exp(- (x′^2 / wx2 + y′^2 / wy2))
-    φ = k * z′ + k * (x′^2 / (2 * Rx) + y′^2 / (2 * Ry)) - (ζx + ζy) / 2
-
-    # exp(+i(k z′ + k r²/2R − ζ)): the same exp(+ik·r) convention as PlanarBeam and GaussianBeam
-    # (it was cis(−φ), a beam running backwards in phase, which reversed its radiation pressure).
-    scalar = amp * G * cis(φ) * b._coeff[]
-
-    # NEW: vector field = scalar envelope × polarization vector
-    return ComplexF64[scalar * b.pol[1],
-                      scalar * b.pol[2],
-                      scalar * b.pol[3]]
-end
+@inline Efield(b::GeneralGaussianBeam, r::Vector{Float64}) = efield_scalar(b, r) .* b.pol
 
 # The field vector without the amplitude coefficient, as `efield_vector` promises
 # for every beam type (`Efield` carries `_coeff[]`).
@@ -652,8 +600,7 @@ polarization vector. Used by `force` to avoid a temporary allocation.
 
 # The scalar field without the amplitude coefficient `_coeff[]`.
 @inline function _efield_bare(b::GeneralGaussianBeam, r::Vector{Float64})
-    x′, y′ = local_coords(r, b)
-    @inbounds z′ = (r[1] - b.r0[1]) * b.k[1] + (r[2] - b.r0[2]) * b.k[2] + (r[3] - b.r0[3]) * b.k[3]
+    x′, y′, z′ = local_coords(r, b)
 
     λ = b.λ
     w0x, w0y = b.w0x, b.w0y
@@ -698,8 +645,7 @@ This function accounts for:
 Returns a tuple of three complex numbers.
 """
 @inline function dEdr(b::GeneralGaussianBeam, r::Vector{Float64})
-    x′, y′ = local_coords(r, b)
-    z′ = sum((r[i] - b.r0[i]) * b.k[i] for i in 1:3)
+    x′, y′, z′ = local_coords(r, b)
 
     λ        = b.λ
     w0x, w0y = b.w0x, b.w0y

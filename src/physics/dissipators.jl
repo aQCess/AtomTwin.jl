@@ -122,8 +122,9 @@ end
 
 """
     add_decay!(system, atom, levels::Pair{HyperfineManifold,HyperfineManifold}, rate; ...)
+    add_decay!(system, atom, levels::Pair{FineManifold,FineManifold}, rate; ...)
 
-Add spontaneous decay from an excited hyperfine manifold to a ground manifold,
+Add spontaneous decay from an excited manifold to a ground manifold of the same kind,
 with branching ratios set by Clebsch-Gordan coefficients.
 
 There is one jump per photon polarisation q, `L_q = √rate Σₘ c_q(m) |g_{m+q}⟩⟨e_m|`,
@@ -145,12 +146,13 @@ polarisation left out is not counted):
 add_decay!(sys, yb, P1 => S0, Γ; λ = 556e-9, clicks = (π = pdπ, σ = pdσ))
 ```
 """
-function add_decay!(system, atom::AbstractAtom, levels::Pair{HyperfineManifold,HyperfineManifold},
-                    rate; active=true, tol=1e-10, clicks=nothing, λ=nothing)
+function add_decay!(system, atom::AbstractAtom, levels::Pair{M,M}, rate;
+                    active=true, tol=1e-10, clicks=nothing, λ=nothing) where {M<:Union{HyperfineManifold,FineManifold}}
     excited, ground = levels
-    branches = [e => [(g, clebschgordan(e.F, e.mF, 1, g.mF - e.mF, g.F, g.mF), g.mF - e.mF)
+    q(e, g) = _mproj(g) - _mproj(e)
+    branches = [e => [(g, clebschgordan(_amom(e), _mproj(e), 1, q(e, g), _amom(g), _mproj(g)), q(e, g))
                       for g in ground
-                      if abs(e.F - g.F) <= 1 && abs(e.mF - g.mF) <= 1]
+                      if abs(_amom(e) - _amom(g)) <= 1 && abs(q(e, g)) <= 1]
                 for e in excited]
     _add_polarized_decays!(system, atom, branches, rate; tol, active, clicks, λ)
 end
@@ -203,46 +205,10 @@ function _polarization_clicks(clicks::NamedTuple, q)
 end
 
 """
-    add_decay!(system, atom, levels::Pair{HyperfineManifold,<:AbstractLevel}, rate; ...)
+    add_decay!(system, atom, levels::Pair{<:AbstractManifold,<:AbstractLevel}, rate; kwargs...)
 
-Add decay from an excited hyperfine manifold to a single leak level. Returns the
-`Jump`s, one per excited sublevel.
+Add decay from an excited manifold to a single leak level, one jump per excited sublevel
+(the keywords as for a single pair). Returns the `Jump`s.
 """
-function add_decay!(system, atom::AbstractAtom, levels::Pair{HyperfineManifold,<:AbstractLevel}, rate;
-                    active=true, clicks=nothing, λ=nothing)
-    excited, leak_level = levels
-    return Jump[add_decay!(system, atom, e => leak_level, rate; active=active, clicks=clicks, λ=λ)
-                for e in excited]
-end
-
-"""
-    add_decay!(system, atom, levels::Pair{FineManifold,FineManifold}, rate; ...)
-
-Add spontaneous decay with Clebsch-Gordan branching ratios between fine-structure
-manifolds, one coherent jump per photon polarisation as for hyperfine manifolds
-(including the recoil patterns and `clicks` by polarisation). Returns the `Jump`s.
-"""
-function add_decay!(system, atom::AbstractAtom,
-                    levels::Pair{FineManifold,FineManifold},
-                    rate; active=true, tol=1e-10, clicks=nothing, λ=nothing)
-    excited, ground = levels
-    branches = [e => [(g, clebschgordan(e.J, e.mJ, 1, g.mJ - e.mJ, g.J, g.mJ), g.mJ - e.mJ)
-                      for g in ground
-                      if abs(e.J - g.J) <= 1 && abs(e.mJ - g.mJ) <= 1]
-                for e in excited]
-    _add_polarized_decays!(system, atom, branches, rate; tol, active, clicks, λ)
-end
-
-"""
-    add_decay!(system, atom, levels::Pair{FineManifold,<:AbstractLevel}, rate; ...)
-
-Add decay from an excited fine-structure manifold into a single leak level. Returns
-the `Jump`s, one per excited sublevel.
-"""
-function add_decay!(system, atom::AbstractAtom,
-                    levels::Pair{FineManifold,<:AbstractLevel},
-                    rate; active=true, clicks=nothing, λ=nothing)
-    excited, leak_level = levels
-    return Jump[add_decay!(system, atom, e => leak_level, rate; active=active, clicks=clicks, λ=λ)
-                for e in excited]
-end
+add_decay!(system, atom::AbstractAtom, levels::Pair{<:AbstractManifold,<:AbstractLevel}, rate; kwargs...) =
+    Jump[add_decay!(system, atom, e => levels.second, rate; kwargs...) for e in levels.first]

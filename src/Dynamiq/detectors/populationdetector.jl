@@ -1,5 +1,5 @@
 """
-    PopulationDetector{S,V,T} <: AbstractDetector{A,S}
+    PopulationDetector{S,V,T} <: AbstractDetector
 
 Detector that measures the population of a specific quantum level over time.
 
@@ -67,7 +67,7 @@ end
 Create a detector specification for a population detector.
 
 Only the atom is required here; the quantum state and basis are retrieved
-from the system at build time via `build_detectors`.
+from the system at build time via `build_detector`.
 
 # Arguments
 
@@ -137,7 +137,6 @@ Record the current population value at time step `i`.
 Assumes `prep!(d)` has been called beforehand so that `d.atom._P[d.level]`
 reflects the latest quantum state.
 """
-
 function write!(d::PopulationDetector{S,V,T}, i::Int) where {S,V,T}
     d.vals[i] = d.atom._P[d.level]
 end

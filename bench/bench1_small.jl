@@ -125,11 +125,6 @@ function main()
     # What makes it useful is that the seed is fixed, so the number is
     # deterministic: it should reproduce EXACTLY run to run, and a refactor that
     # breaks the jump path moves it far beyond the seed-to-seed spread.
-    # `rng`, NOT `seed`: `play` has no `seed` keyword, and passing one is
-    # silently absorbed by `kwargs...` and ignored -- which looks exactly like a
-    # working seed until the number moves between runs. Measured: with `seed =`
-    # three identical calls gave 0.4197 / 0.4181 / 0.3961; with `rng =` they
-    # agree bit-for-bit.
     r = bench(() -> play(sysd, seqd; initial_state = [gd, gd], shots = 400,
                          rng = MersenneTwister(1234)); reps = 1)
     Pm  = vec(mean(r.value.detectors["P_e"]; dims = 2))

@@ -26,8 +26,8 @@ function Op(O::Operator, sys::System, atom::AbstractAtom)
         # A term key is (ket-level => bra-level). Either endpoint may itself be a
         # Superposition; expand both into level→coefficient contributions.
         for (lk, ck) in _super(ketlvl).coeffs, (lb, cb) in _super(bralvl).coeffs
-            i = _basis_index_of_level(sys, atom, lk)
-            j = _basis_index_of_level(sys, atom, lb)
+            i = _basis_index_of_level(atom, lk)
+            j = _basis_index_of_level(atom, lb)
             coeff = c * ck * cb
             for (r, s) in _local_outer_indices(sys, atom, i, j)
                 key = (r, s)
@@ -40,7 +40,7 @@ function Op(O::Operator, sys::System, atom::AbstractAtom)
 end
 
 # Single-atom level index within `atom`.
-function _basis_index_of_level(sys::System, atom::AbstractAtom, lvl::AbstractLevel)
+function _basis_index_of_level(atom::AbstractAtom, lvl::AbstractLevel)
     idx = get(atom.level_indices, lvl, nothing)
     idx === nothing && error("Level $(lvl) not found in atom.level_indices.")
     return idx

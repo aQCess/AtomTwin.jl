@@ -24,20 +24,20 @@ struct DetectorSpec{K}
 end
 
 """
-    build_detector(specs, tspan, vals, resolve_target, system) -> Vector{AbstractDetector}
+    build_detector(spec, tspan, vals, resolve_target, system) -> AbstractDetector
 
-Instantiate detectors for a simulation segment.
+Instantiate the detector of `spec` for a simulation segment.
 
 Since detector specs travel with the system and are deep-copied together,
-atom references in `specs` already point to the correct copied atoms.
+atom references in `spec` already point to the correct copied atoms.
 `resolve_target` is still applied for consistency and for resolving
 deferred parameters.
 
 # Arguments
 
-- `spec::Vector{DetectorSpec}`: Detector specification.
+- `spec::DetectorSpec`: Detector specification.
 - `tspan::Vector{Float64}`: Time vector for this segment.
-- `vals`::AbstractVector{T}
+- `vals::AbstractArray{T}`: Output buffer.
 - `resolve_target::Function`: Mapping from original to resolved objects
   (e.g. for deferred parameters).
 - `system`: System object providing quantum state, basis, etc.

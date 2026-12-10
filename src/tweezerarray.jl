@@ -15,12 +15,13 @@ powers are derived.
 - `λ::Float64`                – wavelength of each beam (m)
 - `w0::Float64`               – 1/e² waist of each beam at focus (m)
 - `P_total::Float64`          – total optical power distributed across the array (W)
-- `r0::Tuple{Float64,Float64}` – transverse offset of the AOD reference spot (m)
+- `r0::Tuple{Float64,Float64}` – transverse offset of the AOD reference spot (m);
+  the constructor also takes a vector
 - `row_freqs::Vector{Float64}` – AOD drive frequencies for the row axis
 - `col_freqs::Vector{Float64}` – AOD drive frequencies for the column axis
 - `row_amplitudes::Vector{Float64}` – relative amplitudes per row
 - `col_amplitudes::Vector{Float64}` – relative amplitudes per column
-- `dx::Float64`               – position-to-frequency factor along x (e.g. µm/MHz)
+- `dx::Float64`               – position-per-frequency factor along x (m/Hz, e.g. `3µm/MHz`)
 - `dy::Float64`               – position-to-frequency factor along y
 - `beams::Vector{GaussianBeam}` – flattened list of Gaussian beam objects
 """
@@ -33,13 +34,13 @@ struct TweezerArray
     col_freqs::Vector{Float64}
     row_amplitudes::Vector{Float64}
     col_amplitudes::Vector{Float64}
-    dx::Float64                         # diffraction angle µm/MHz
+    dx::Float64                         # position per AOD frequency (m/Hz)
     dy::Float64
     beams::Vector{GaussianBeam}
 end
 
 """
-    TweezerArray(; λ, w0, P_total, row_freqs, col_freqs;
+    TweezerArray(; λ, w0, P_total, row_freqs, col_freqs,
                    dx = 3µm/MHz, dy = 3µm/MHz,
                    r0 = (0.0, 0.0),
                    row_amplitudes = nothing,
@@ -102,7 +103,7 @@ function TweezerArray(;
         push!(beams, GaussianBeam(λ, w0, spot_powers[i, j]; r0=pos))
     end
 
-    return TweezerArray(λ, w0, P_total, r0, row_freqs, col_freqs,
+    return TweezerArray(λ, w0, P_total, (Float64(r0[1]), Float64(r0[2])), row_freqs, col_freqs,
                         row_amplitudes, col_amplitudes, dx, dy, beams)
 end
 
@@ -129,7 +130,7 @@ and the second column.
 Beam at (row=i, col=j) has linear index (i-1)*ncol + j
 """
 Base.getindex(t::TweezerArray, i::Int, j::Int) =
-        t.beams[(i - 1) * length(t.col_freqs) + j]
+        t.beams[LinearIndices((length(t.col_freqs), length(t.row_freqs)))[j, i]]
 
 
 """

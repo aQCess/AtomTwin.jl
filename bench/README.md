@@ -41,11 +41,8 @@ the reference.
 
 ## Two traps worth knowing
 
-**`play` has no `seed` keyword.** The parameter is `rng`. Passing `seed = 1234`
-is silently swallowed by `kwargs...` and does nothing — and it looks like a
-working seed right up until the number drifts between runs. Use
-`rng = MersenneTwister(1234)`. Measured: with `seed =`, three identical 400-shot
-calls gave 0.4197 / 0.4181 / 0.3961; with `rng =` they agree bit-for-bit.
+**`play` has no `seed` keyword.** The parameter is `rng`
+(`rng = MersenneTwister(1234)`); an unknown keyword is an error.
 
 **`tol` does not affect the TDSE path.** `dt` is the output grid, the Chebyshev
 step is spectrally exact, and `play` clamps the propagator tolerance to 1e-12
