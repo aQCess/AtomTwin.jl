@@ -3,8 +3,10 @@ AtomTwin-layer constructor overloads for beam types.
 
 When `GaussianBeam` or `GeneralGaussianBeam` is called with `Parameter` or
 `ParametricExpression` arguments (or `GeneralGaussianBeam` with a `MixedPolarization`),
-a `ParametricBeam{T}` is returned instead of a concrete beam. The parametric beam is resolved to a
-concrete instance at `play` time by the DAG node lifecycle.
+a `ParametricBeam{T}` is returned instead of a concrete beam. Only the positional
+forms take them; the keyword forms (`GaussianBeam(; λ, w0, P)`, …) need numbers.
+The parametric beam is resolved to a concrete instance at `play` time by the DAG
+node lifecycle.
 """
 
 const _ParametricArg = Union{Parameter, ParametricExpression}
