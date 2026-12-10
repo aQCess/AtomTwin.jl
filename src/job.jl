@@ -41,9 +41,9 @@ struct SimulationJob{S}
     initial_atoms::Vector{NLevelAtom}    # copies of the atoms at compile time; shot 1 of a replay starts from them
     fields::Vector{<:Dynamiq.AbstractField}
     n_auto_fields::Int       # leading entries of `fields` with no DAG node behind
-                             # them (automatic light shifts). `recompile!` walks
-                             # nodes, so it must skip these or it updates the
-                             # wrong field -- see the offset in `recompile!`.
+                             # them (automatic light shifts)
+    nodes::Vector{AbstractNode}              # the job's system's nodes, topologically sorted
+    outputs::Vector{Pair{AbstractNode,Any}}  # node => its field or jump, in node order
     jumps::Vector{Jump}
     modifiers::Vector{Any}          # Vector{Vector{AbstractModifier}} — inner-loop, passed to evolve!
     boundary_modifiers::Vector{Any} # Vector{Vector{AbstractBoundaryModifier}} — called at instruction boundaries only
@@ -305,7 +305,7 @@ function compile(user_sys::System, seq::Sequence;
     sorted_nodes = _topological_sort(sys.nodes)
     trapping, beams = _compile_beams!(sys, sorted_nodes, cache, rng, param_values)
     atoms = _compile_atoms!(sys, beams, rng, param_values)
-    fields, jumps, n_auto_fields, clicks_jumps =
+    fields, jumps, n_auto_fields, outputs, clicks_jumps =
         _compile_fields!(sys, sorted_nodes, atoms, trapping, rng, param_values)
     # Again: a `LightShiftNode` builds a new field at every `compile`.
     _bind_node_outputs!(cache, user_sys, sys)
@@ -327,7 +327,7 @@ function compile(user_sys::System, seq::Sequence;
 
     return SimulationJob(qstate, qstate === nothing ? nothing : copy(qstate),
                         atoms, beams, initial_beams, initial_atoms, fields,
-                        n_auto_fields, jumps,
+                        n_auto_fields, sorted_nodes, outputs, jumps,
                         lowered.modifiers, lowered.boundary_modifiers, detectors, grid.local_tspans,
                         detector_outputs, detector_grids, grid.times, lowered.downsamples,
                         lowered.dts, seq.tol, integrator, sys, parameter_names, param_values,
@@ -383,6 +383,7 @@ end
 # The automatic light shifts lead `fields`: a trapping beam shifts every level with a
 # polarizability at its wavelength, with no `add_*!` call (a coupling beam's effect is
 # its coupling, so it gets none). They have no node; `n_auto_fields` counts them.
+# `outputs` pairs every other field and jump with its node.
 # `clicks_jumps` maps each PhotoDetector to every jump it counts (a manifold decay is
 # one jump per sublevel channel).
 function _compile_fields!(sys, sorted_nodes, atoms, trapping, rng, param_values)
@@ -390,11 +391,14 @@ function _compile_fields!(sys, sorted_nodes, atoms, trapping, rng, param_values)
     jumps = Jump[]
     append!(fields, _auto_light_shifts(sys, atoms, trapping))
     n_auto_fields = length(fields)
+    outputs = Pair{AbstractNode,Any}[]
     clicks_jumps = Dict{String,Vector{Jump}}()
     for node in sorted_nodes
         (node isa BeamNode || node isa QuantizationAxisNode) && continue
         obj = compile_node!(node, sys.basis, rng, param_values)
-        (obj isa AtomTwin.Dynamiq.AbstractField || obj isa Jump) && _reset_activity!(node, obj)
+        (obj isa AtomTwin.Dynamiq.AbstractField || obj isa Jump) || continue
+        _reset_activity!(node, obj)
+        push!(outputs, node => obj)
         if obj isa AtomTwin.Dynamiq.AbstractField
             push!(fields, obj)
         elseif obj isa Jump
@@ -406,7 +410,7 @@ function _compile_fields!(sys, sorted_nodes, atoms, trapping, rng, param_values)
             end
         end
     end
-    return [f for f in fields], jumps, n_auto_fields, clicks_jumps   # eltype from content
+    return [f for f in fields], jumps, n_auto_fields, outputs, clicks_jumps   # eltype from content
 end
 
 # The initial quantum state, or `nothing` for a classical run. The detectors bind to
@@ -576,8 +580,8 @@ function recompile!(job::SimulationJob;
     _check_replay_names(job, new_values)
     param_values = merge!(job.param_values, new_values)
     sys = job.system
-    sorted_nodes = _topological_sort(sys.nodes)
-    _reset_shot!(job, sorted_nodes)
+    sorted_nodes = job.nodes
+    _reset_shot!(job)
 
     # Phase 1: recompile BeamNodes and the quantization axis first (a sampled axis
     # reaches the beam-derived couplings through the axis node, see
@@ -604,14 +608,14 @@ function recompile!(job::SimulationJob;
     end
 
     # The automatic light shifts carry α in their operator (they have no node,
-    # so the walk below does not reach them). Keep them in step with the α just
+    # so `job.outputs` does not hold them). Keep them in step with the α just
     # recomputed; a no-op unless α changed.
     for k in 1:job.n_auto_fields
         _refresh_auto_shift!(job.fields[k])
     end
 
     # Phase 3: recompile remaining nodes.
-    _foreach_job_output(job, sorted_nodes) do node, f
+    for (node, f) in job.outputs
         if node isa DecayNode
             recompile_node!(node, f, rng, param_values; basis = sys.basis)   # cheap unless resampled
         else
@@ -680,7 +684,7 @@ function _refresh_auto_shift!(f::Dynamiq.StarkShiftACTensor)
 end
 
 """
-    _reset_shot!(job, sorted_nodes = _topological_sort(job.system.nodes))
+    _reset_shot!(job)
 
 Put back everything a run mutates, as `compile` left it: the trapping beams (moved
 and ramped in place by modifiers), the atoms, the quantum state, the detector
@@ -688,31 +692,15 @@ outputs (a `PhotoDetector` accumulates) and every field's switch state (a sequen
 may end with a coupling on). The one list of it: the first shot of a `play` and
 every `recompile!` start here, and something a run mutates belongs here.
 """
-function _reset_shot!(job::SimulationJob, sorted_nodes = _topological_sort(job.system.nodes))
+function _reset_shot!(job::SimulationJob)
     for (b, b0) in zip(job.beams, job.initial_beams)    # trapping beams lead `job.beams`
         restore_beam!(b, b0)
     end
     _restore_atoms!(job)
     job.state === nothing || (job.state .= job.initial_state)
     foreach(vals -> fill!(vals, 0.0), values(job.detector_outputs))
-    _foreach_job_output(_reset_activity!, job, sorted_nodes)
-    return job
-end
-
-# Call `fn(node, output)` for every DAG node that produced a field or jump, with
-# the JOB's own copy of that output. `job.fields` begins with `n_auto_fields`
-# automatic light shifts that have no node, so the walk starts past them. Jumps are
-# in node order too.
-function _foreach_job_output(fn, job::SimulationJob, sorted_nodes)
-    fi, ji = job.n_auto_fields, 0
-    for node in sorted_nodes
-        node isa BeamNode && continue
-        obj = node_output(node)
-        if obj isa AtomTwin.Dynamiq.AbstractField
-            fn(node, job.fields[fi += 1])
-        elseif obj isa Jump
-            fn(node, job.jumps[ji += 1])
-        end
+    for (node, f) in job.outputs
+        _reset_activity!(node, f)
     end
-    return nothing
+    return job
 end
