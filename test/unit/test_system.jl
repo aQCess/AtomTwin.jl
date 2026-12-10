@@ -230,7 +230,7 @@ end
     atom = Atom(; levels = [Level("g")])
     ta = AtomTwin.resolve(tw, Dict{Symbol,Any}())
     ta.col_amplitudes[2] = 0.5
-    mods, _, _ = AtomTwin.compile([atom], RampRow(ta, 1, 0.8, 1e-6), 1e-7)
+    mods, _, _ = AtomTwin.lower([atom], RampRow(ta, 1, 0.8, 1e-6), 1e-7)
     targets = sort([m.target for m in mods]; by = real)
     @test real.(targets) ≈ [0.4, 0.8]
     @test ta.row_amplitudes[1] == 0.8

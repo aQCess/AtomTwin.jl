@@ -17,7 +17,8 @@ Supertype for the scheme used to apply `exp(-iH dt)` to a state.
 Selected by dispatch rather than a runtime branch, so adding one costs nothing in
 the hot loop. To add one, define a subtype, an [`IntegratorPlan`](@ref) built by
 `plan_step(::MyScheme, ψ, dt, spec; tol)` once per instruction (`spec` carries the
-spectral bounds, see [`SpectralSpec`](@ref)), and `propagate!(::MyScheme, ψ, terms, plan)`.
+spectral bounds, see [`SpectralSpec`](@ref)), and `propagate!(ψ, terms, plan::MyPlan)`:
+the step dispatches on the plan alone, so the scheme fixes the plan's type.
 """
 abstract type AbstractIntegrator end
 
@@ -723,14 +724,16 @@ function dense_state!(out::Vector{ComplexF64}, plan::ChebyshevPlan,
 end
 
 """
-    propagate!(integrator, ψ, terms, plan)
+    propagate!(ψ, terms, plan)
 
 Apply `exp(-iH dt)` to `ψ` in place, `dt` and everything else the step needs being
-in `plan` ([`plan_step`](@ref)).
+in `plan` ([`plan_step`](@ref)), whose type selects the scheme.
 """
-propagate!(::Chebyshev, ψ::Vector{ComplexF64},
-           terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
+propagate!(ψ::Vector{ComplexF64}, terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
            plan::ChebyshevPlan) = chebyshev!(ψ, terms, plan)
+
+# The scheme is the plan's; the integrator argument is kept for callers that pass it.
+propagate!(::AbstractIntegrator, ψ, terms, plan::IntegratorPlan) = propagate!(ψ, terms, plan)
 
 """
     plan_step(integrator, ψ, dt, spec; tol)
@@ -774,8 +777,7 @@ plan_step(t::Taylor, ψ::Vector{ComplexF64}, dt::Float64, spec::SpectralSpec;
     TaylorPlan(dt, t.order,
                zeros(ComplexF64, length(ψ)), zeros(ComplexF64, length(ψ)))
 
-propagate!(::Taylor, ψ::Vector{ComplexF64},
-           terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
+propagate!(ψ::Vector{ComplexF64}, terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
            plan::TaylorPlan) =
     fquantum!(plan.dt, ψ, terms, plan.q1, plan.q2; order = plan.order)
 

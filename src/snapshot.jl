@@ -48,6 +48,13 @@ _owns_copy(@nospecialize T) =
 # `_is_value` as a compile-time constant.
 @generated _valuetype(::Type{T}) where {T} = _is_value(T)
 
+# The two runtime calls a copy of a mutable struct needs: allocate it before its
+# fields (so a cycle can come back to it), and set a `const` field, which `setfield!`
+# refuses. Base's `deepcopy_internal` makes the same calls (base/deepcopy.jl); were
+# they to go, `_snapshot(x) = deepcopy(x)` gives the same copy, only slower.
+@inline _new_uninit(::Type{T}) where {T} = ccall(:jl_new_struct_uninit, Any, (Any,), T)::T
+@inline _set_field!(y, i::Int, v) = ccall(:jl_set_nth_field, Cvoid, (Any, Csize_t, Any), y, i - 1, v)
+
 @generated function _snapshot(x, d::IdDict{Any,Any})
     T = x
     _is_value(T) && return :x
@@ -57,14 +64,14 @@ _owns_copy(@nospecialize T) =
     if ismutabletype(T)
         sets = map(1:n) do i
             set = Base.isconst(T, i) ?
-                :(ccall(:jl_set_nth_field, Cvoid, (Any, Csize_t, Any), y, $(i - 1), $(field(i)))) :
+                :(_set_field!(y, $i, $(field(i)))) :
                 :(setfield!(y, $i, $(field(i))))
             isbitstype(fieldtype(T, i)) ? set : :(isdefined(x, $i) && $set)
         end
         return quote
             c = get(d, x, nothing)
             c === nothing || return c::$T
-            y = ccall(:jl_new_struct_uninit, Any, (Any,), $T)::$T
+            y = _new_uninit($T)
             d[x] = y              # before the fields: a cycle comes back to `y`
             $(sets...)
             return y
