@@ -272,8 +272,8 @@ end
 
 Convenience constructor for AmplCol with optional per-instruction overrides.
 """
-AmplCol(tweezers::TweezerArray, col::Int, ampl::Real; dt=nothing, downsample=nothing) =
-    AmplCol(tweezers, col, Float64(ampl), dt, downsample)
+AmplCol(tweezers::TweezerArray, col::Integer, ampl::Real; dt=nothing, downsample=nothing) =
+    AmplCol(tweezers, Int(col), Float64(ampl), dt, downsample)
 
 """
     AmplRow(tweezers, row, ampl)
@@ -296,8 +296,8 @@ end
 
 Convenience constructor for AmplRow with optional per-instruction overrides.
 """
-AmplRow(tweezers::TweezerArray, row::Int, ampl::Real; dt=nothing, downsample=nothing) =
-    AmplRow(tweezers, row, Float64(ampl), dt, downsample)
+AmplRow(tweezers::TweezerArray, row::Integer, ampl::Real; dt=nothing, downsample=nothing) =
+    AmplRow(tweezers, Int(row), Float64(ampl), dt, downsample)
 
 """
     FreqCol(tweezers, col, freq)
@@ -320,8 +320,8 @@ end
 
 Convenience constructor for FreqCol with optional per-instruction overrides.
 """
-FreqCol(tweezers::TweezerArray, col::Int, freq::Real; dt=nothing, downsample=nothing) =
-    FreqCol(tweezers, col, Float64(freq), dt, downsample)
+FreqCol(tweezers::TweezerArray, col::Integer, freq::Real; dt=nothing, downsample=nothing) =
+    FreqCol(tweezers, Int(col), Float64(freq), dt, downsample)
 
 """
     FreqRow(tweezers, row, freq)
@@ -344,8 +344,8 @@ end
 
 Convenience constructor for FreqRow with optional per-instruction overrides.
 """
-FreqRow(tweezers::TweezerArray, row::Int, freq::Real; dt=nothing, downsample=nothing) =
-    FreqRow(tweezers, row, Float64(freq), dt, downsample)
+FreqRow(tweezers::TweezerArray, row::Integer, freq::Real; dt=nothing, downsample=nothing) =
+    FreqRow(tweezers, Int(row), Float64(freq), dt, downsample)
 
 """
     Parallel(parts::Vector{<:AbstractInstruction})
@@ -363,6 +363,8 @@ resulting `Parallel` segment:
   parts continue, as the beam physically would; a pulse shorter than the whole
   ends at its own duration (its coupling is gated off from then on), and an
   `Off` switches off at the start.
+- Runs on the `Parallel`'s own `dt`/`downsample` (or the sequence's); those
+  given to the parts are ignored.
 """
 struct Parallel <: AbstractInstruction
     parts::Vector{AbstractInstruction}

@@ -497,7 +497,7 @@ end
     # Provenance is recorded and validated (a refit must tell fitted from measured).
     @test PolarizabilityModel("x", [(freq_THz = 100.0, gamma_MHz = 1.0, J_f = 1//1,
                                      source = :fitted)]; J=0//1).transitions[1].source == :fitted
-    @test_throws ErrorException PolarizabilityModel("x",
+    @test_throws ArgumentError PolarizabilityModel("x",
         [(freq_THz = 100.0, gamma_MHz = 1.0, source = :guessed, J_f=1//1)]; J = 0//1)
 end
 

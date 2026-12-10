@@ -371,7 +371,7 @@ Container for all magnetic sublevels of a hyperfine manifold with quantum number
   Left out, it is the species' value for the term, from the Landé formula with the
   species' g_J and g_I ([`getgfactors`](@ref), [`lande_gF`](@ref)), resolved where the
   atom is known (`add_zeeman_detunings!`).
-- `Γ::Float64`: Natural linewidth in rad/s (for excited states)
+- `Γ::Float64`: Linewidth in rad/s, stored for reference; decay is added with [`add_decay!`](@ref)
 - `levels::Vector{HyperfineLevel}`: All magnetic sublevels mF = -F, -F+1, ..., +F
 
 # Constructor
@@ -394,9 +394,9 @@ struct HyperfineManifold <: AbstractManifold
         # declaration rather than a wrong polarizability much later.
         Jt = termJ(term)
         if Jt !== nothing && Rational{Int}(J) != Jt
-            error("manifold declares J = $(Rational{Int}(J)) but term " *
-                  "$(termname(term)) has J = $Jt. Check the HyperfineManifold(F, J) " *
-                  "argument order.")
+            throw(ArgumentError("manifold declares J = $(Rational{Int}(J)) but term " *
+                                "$(termname(term)) has J = $Jt. Check the " *
+                                "HyperfineManifold(F, J) argument order."))
         end
         tn = termname(term)
         levels = [HyperfineLevel(F, J, mF, _gvalue(g_F), label, tn) for mF in range(-F, F, step=1)]
@@ -418,7 +418,7 @@ Container for all magnetic sublevels of a fine-structure manifold with quantum n
 - `g_J::Union{Float64, Nothing}`: Landé g-factor (common for all levels in manifold).
   Left out, it is the species' value for the term ([`getgfactors`](@ref)), resolved
   where the atom is known (`add_zeeman_detunings!`).
-- `Γ::Float64`: Natural linewidth in rad/s (for excited states)
+- `Γ::Float64`: Linewidth in rad/s, stored for reference; decay is added with [`add_decay!`](@ref)
 - `levels::Vector{FineLevel}`: All magnetic sublevels mJ = -J, -J+1, ..., +J
 
 # Constructor
@@ -437,8 +437,8 @@ struct FineManifold <: AbstractManifold
     function FineManifold(J; label="", g_J=nothing, Γ=0.0, term=nothing)
         Jt = termJ(term)
         if Jt !== nothing && Rational{Int}(J) != Jt
-            error("manifold declares J = $(Rational{Int}(J)) but term " *
-                  "$(termname(term)) has J = $Jt.")
+            throw(ArgumentError("manifold declares J = $(Rational{Int}(J)) but term " *
+                                "$(termname(term)) has J = $Jt."))
         end
         tn = termname(term)
         levels = [FineLevel(J, mJ, _gvalue(g_J), label, tn) for mJ in range(-J, J, step=1)]

@@ -73,7 +73,7 @@ end
 
     # A term knows its own J, so HyperfineManifold(F, J) with the arguments
     # swapped is an error at the point of declaration.
-    @test_throws ErrorException HyperfineManifold(1//1, 0; term = l"3P1")
+    @test_throws ArgumentError HyperfineManifold(1//1, 0; term = l"3P1")
 
     # Nothing pre-term changes: a bare Level's label doubles as its term, the
     # positional constructors still work, and a String is still accepted.

@@ -156,7 +156,7 @@ function rabi_frequency(
     beam,
     r::AbstractVector{<:Real};
     q_axis = [0.0, 0.0, 1.0],      # quantization axis in lab frame
-    d_red::Float64,                # ⟨J_g || er || J_e⟩_R in C·m
+    d_red::Real,                   # ⟨J_g || er || J_e⟩_R in C·m
     norm::Bool = false
 )::ComplexF64 where {L<:Union{HyperfineLevel,FineLevel}}
 
@@ -208,7 +208,7 @@ function reduced_dipole(atom::AbstractAtom, g, e)
 end
 
 """
-    rabi_frequencies(beam; q_axis=[0,0,1], r0=nothing, d_red::Float64)
+    rabi_frequencies(beam; q_axis=[0,0,1], r0=nothing, d_red::Real)
 
 Polarization-resolved Rabi frequencies `(Ω_π, Ω_σ⁺, Ω_σ⁻) = −d_red E_q / ħ` from the
 spherical components of the beam's field, for the positional
@@ -229,7 +229,7 @@ function rabi_frequencies(
     beam;
     q_axis = [0.0, 0.0, 1.0],
     r0 = hasproperty(beam, :r0) ? beam.r0 : zeros(3),
-    d_red::Float64,
+    d_red::Real,
 )
     E0, Eplus, Eminus = Efield_spherical(beam, r0; q_axis = q_axis)
 
@@ -254,7 +254,7 @@ Clebsch–Gordan coefficient, the same for every sublevel pair).
 function rabi_frequencies(atom::AbstractAtom, g::M, e::M, beam;
                           q_axis = [0.0, 0.0, 1.0],
                           r0 = hasproperty(beam, :r0) ? beam.r0 : zeros(3),
-                          d_red::Union{Float64,Nothing} = nothing,
+                          d_red::Union{Real,Nothing} = nothing,
                           ) where {M<:Union{HyperfineManifold,FineManifold}}
     d = @something d_red reduced_dipole(atom, first(g.levels), first(e.levels))
     K = 0.0
@@ -588,7 +588,7 @@ function add_coupling!(
     level::Pair{M, M},
     beam::Union{AbstractBeam, ParametricBeam};
     q_axis::Union{Nothing, AbstractVector{<:Real}} = nothing,
-    d_red::Union{Float64, Nothing} = nothing,
+    d_red::Union{Real, Nothing} = nothing,
     noise=nothing, active=true, tol=1e-10,
 ) where {M<:Union{HyperfineManifold, FineManifold}}
     ground, excited = level
@@ -672,7 +672,7 @@ function add_coupling!(
     Ω_p  = nothing,
     Ω_m  = nothing,
     q_axis::Union{Nothing, AbstractVector{<:Real}} = nothing,
-    d_red::Union{Float64, Nothing} = nothing,
+    d_red::Union{Real, Nothing} = nothing,
     active = true,
     tol = 1e-10,
 ) where {M<:Union{HyperfineManifold, FineManifold}}

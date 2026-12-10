@@ -133,20 +133,20 @@ end
 function _normalize_transition(t, J_model::Rational{Int})
     freq  = haskey(t, :freq_THz) ? t.freq_THz : 1.0   # only the sign is used
     J     = haskey(t, :J)   ? Rational{Int}(t.J)   : J_model
-    J_f   = haskey(t, :J_f) ? Rational{Int}(t.J_f) : error("PolarizabilityModel transition must specify `J_f`")
+    J_f   = haskey(t, :J_f) ? Rational{Int}(t.J_f) : throw(ArgumentError("PolarizabilityModel transition must specify `J_f`"))
     src   = haskey(t, :source) ? Symbol(t.source) : :measured
-    src in (:measured, :ls_estimated, :fitted) || error(
+    src in (:measured, :ls_estimated, :fitted) || throw(ArgumentError(
         "PolarizabilityModel transition `source` must be :measured, :ls_estimated " *
-        "or :fitted; got $(repr(src))")
+        "or :fitted; got $(repr(src))"))
 
     if haskey(t, :gamma_MHz)
         γ = Float64(t.gamma_MHz)
     elseif haskey(t, :dipole_ea0)
         Je, Jg = freq > 0 ? (J_f, J) : (J, J_f)
         convention = haskey(t, :dipole_convention) ? Symbol(t.dipole_convention) : :wigner3j
-        convention in (:wigner3j, :clebschgordan) || error(
-            "PolarizabilityModel transition `dipole_convention` must be :wigner3j, " *
-            "or :clebschgordan; got $(repr(convention))")
+        convention in (:wigner3j, :clebschgordan) || throw(ArgumentError(
+            "PolarizabilityModel transition `dipole_convention` must be :wigner3j " *
+            "or :clebschgordan; got $(repr(convention))"))
 
         if convention == :wigner3j
             γ  = _dipole_to_gamma_MHz(t.freq_THz, t.dipole_ea0, Je)
@@ -154,8 +154,8 @@ function _normalize_transition(t, J_model::Rational{Int})
             γ  = _dipole_to_gamma_MHz(t.freq_THz, t.dipole_ea0*sqrt(2Jg+1), Je)
         end
     else
-        error("PolarizabilityModel transition must have either `gamma_MHz` or " *
-              "`dipole_ea0`; got keys $(keys(t))")
+        throw(ArgumentError("PolarizabilityModel transition must have either " *
+                            "`gamma_MHz` or `dipole_ea0`; got keys $(keys(t))"))
     end
     return (freq_THz = Float64(t.freq_THz), gamma_MHz = γ,
             J = J, J_f = J_f, source = src)
@@ -189,8 +189,8 @@ A tensor offset needs `J ≥ 1`; for `J ≤ 1/2` it is an `ArgumentError`.
 function PolarizabilityModel(state::String,
                              transitions::Vector;
                              J = nothing,
-                             offset_Hz_per_Wm2::Float64 = 0.0,
-                             tensor_offset_Hz_per_Wm2::Float64 = 0.0,
+                             offset_Hz_per_Wm2::Real = 0.0,
+                             tensor_offset_Hz_per_Wm2::Real = 0.0,
                              reference::String = "")
     
     J != nothing || throw(ArgumentError(
@@ -202,9 +202,9 @@ function PolarizabilityModel(state::String,
         "a tensor offset needs J ≥ 1; a state with J = $Jm has no tensor light shift"))
     norm = [_normalize_transition(t, Jm) for t in transitions]
     for t in norm
-        t.J == Jm || error(
+        t.J == Jm || throw(ArgumentError(
             "transition declares J = $(t.J) but the model's state has J = $Jm; " *
-            "every line of a model shares the model's initial state.")
+            "every line of a model shares the model's initial state."))
     end
     PolarizabilityModel(state, norm, Jm, offset_Hz_per_Wm2, tensor_offset_Hz_per_Wm2,
                         reference)

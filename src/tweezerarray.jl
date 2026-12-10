@@ -102,7 +102,7 @@ function TweezerArray(;
         push!(beams, GaussianBeam(λ, w0, spot_powers[i, j]; r0=pos))
     end
 
-    return TweezerArray(λ, w0, P_total, r0, row_freqs, col_freqs,
+    return TweezerArray(λ, w0, P_total, (Float64(r0[1]), Float64(r0[2])), row_freqs, col_freqs,
                         row_amplitudes, col_amplitudes, dx, dy, beams)
 end
 
