@@ -5,7 +5,6 @@ Generic infrastructure for computing and visualizing atomic polarizabilities
 from empirical transition models.
 """
 
-using RecipesBase
 using ..Units: c, ε0, a0, h, hbar, e
 
 # ======================================================================

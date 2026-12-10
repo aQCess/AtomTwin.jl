@@ -1,7 +1,6 @@
 module AtomTwinPlotsExt
 
 using AtomTwin
-using AtomTwin.Visualization
 using Plots
 
 @recipe function f(curve::PolarizabilityCurve)
