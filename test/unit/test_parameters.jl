@@ -59,4 +59,6 @@ end
     d = Dict{Symbol,Any}()
     @test AtomTwin.resolve(p, d; rng = Xoshiro(7)) == AtomTwin.resolve(p, d; rng = Xoshiro(7))
     @test AtomTwin.resolve(p, d; rng = Xoshiro(7)) != AtomTwin.resolve(p, d; rng = Xoshiro(8))
+    v = Parameter(:B, [0.0, 0.0, 1.0]; std = 0.01)               # per component, as the DAG draws
+    @test AtomTwin.resolve(v, d; rng = Xoshiro(7)) == AtomTwin._resolve_node_value(v, d, Xoshiro(7))
 end
