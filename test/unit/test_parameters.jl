@@ -12,24 +12,6 @@
     # Plain numbers pass through unchanged
     @test AtomTwin._resolve_node_default(3.14) ≈ 3.14
     @test AtomTwin._resolve_node_value(2.71, Dict{Symbol,Any}(), rng) ≈ 2.71
-
-    # Multiplication: 2*p = 10
-    expr = 2.0 * p
-    @test AtomTwin._resolve_node_default(expr) ≈ 10.0
-    @test AtomTwin._resolve_node_value(expr, Dict{Symbol,Any}(), rng) ≈ 10.0
-
-    # Addition
-    q = Parameter(:δ, 3.0)
-    @test AtomTwin._resolve_node_default(p + q) ≈ 8.0
-
-    # Subtraction
-    @test AtomTwin._resolve_node_default(p - q) ≈ 2.0
-
-    # Inverse
-    @test AtomTwin._resolve_node_default(inv(p)) ≈ 0.2
-
-    # Nested: 2*(p + q) = 16
-    @test AtomTwin._resolve_node_default(2.0 * (p + q)) ≈ 16.0
 end
 
 @testset "Parameter with noise" begin
@@ -46,7 +28,8 @@ end
     p, q = Parameter(:p, 2.0), Parameter(:q, 4.0)
     none = Dict{Symbol,Any}()
     for (ex, val) in ((-p, -2.0), (p - 1.0, 1.0), (1.0 - p, -1.0), (1.0 / p, 0.5),
-                      (p / q, 0.5), (p / (2q), 0.25), (-(p + q), -6.0), (abs(p - q), 2.0))
+                      (p / q, 0.5), (p / (2q), 0.25), (-(p + q), -6.0), (abs(p - q), 2.0),
+                      (inv(p), 0.5), (2.0 * (p + q), 12.0))
         @test AtomTwin._resolve_node_default(ex) ≈ val
         @test AtomTwin._resolve_node_value(ex, none, Xoshiro(1)) ≈ val
         @test AtomTwin.resolve(ex, none) ≈ val
