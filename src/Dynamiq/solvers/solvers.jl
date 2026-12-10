@@ -219,7 +219,7 @@ function tdse(psi::Vector{ComplexF64},
         # A modifier can move the spectrum within the instruction: a ramped or
         # moving beam shifts a frozen atom's levels.
         has_modifiers && track_spectrum!(plan, H; recenter = false)
-        propagate!(integrator, psi, H, plan)
+        propagate!(psi, H, plan)
         has_detectors && write_detectors!(detectors, i, steps, downsample)
     end
 end
@@ -287,7 +287,7 @@ function tdse_semiclassical(psi::Vector{ComplexF64},
         # The atoms just moved, so the trap light shift moved with them.
         track_spectrum!(plan, H)
         if rp === nothing
-            propagate!(integrator, psi, H, plan)
+            propagate!(psi, H, plan)
         else
             radiation_eval!(rp, psi, 1.0)
             t0 = (i - 1) * dt
@@ -297,7 +297,7 @@ function tdse_semiclassical(psi::Vector{ComplexF64},
                     track_spectrum!(plan, H; recenter = false)
                     radiation_eval!(rp, psi, 1.0)  # the drives changed: restart the trapezoid
                 end
-                propagate!(integrator, psi, H, plan)
+                propagate!(psi, H, plan)
                 radiation_step!(rp, psi, 1.0, h)
             end
         end
@@ -651,7 +651,7 @@ function wfmc(psi::Vector{ComplexF64},
               _q2::Vector{ComplexF64}                  = copy(psi),
               rng = Random.Xoshiro())
 
-    _require_chebyshev(integrator)
+    cheb = _require_chebyshev(integrator)
     steps = length(tspan)
     dt    = _step_of(tspan, dt)
 
@@ -659,9 +659,7 @@ function wfmc(psi::Vector{ComplexF64},
 
     has_modifiers  = !isempty(modifiers)
     has_fields     = !isempty(fields)
-    # PhotoDetectors are written when their bound jump fires, not every step.
-    photo_detectors = PhotoDetector[d for d in detectors if d isa PhotoDetector]
-    state_detectors = [d for d in detectors if !(d isa PhotoDetector)]
+    photo_detectors, state_detectors = _split_detectors(detectors)
     has_detectors  = !isempty(state_detectors)
 
     # The step propagates the NON-HERMITIAN `H_eff = H - (i/2)Σγ L†L`, which is
@@ -676,8 +674,8 @@ function wfmc(psi::Vector{ComplexF64},
     # test renormalises the state. So the output step is sub-divided to the step
     # the bound allows (`suggested_dt`), as the density-matrix solver sub-divides
     # to its tolerance; jump times stay exact, on each sub-step's dense output.
-    nsub, h, plan = _nonhermitian_split(plan_step(integrator, psi, dt, spec; tol = tol),
-                                        1, 1, spec.Iradius, dt, integrator)
+    nsub, h, plan = _nonhermitian_split(plan_step(cheb, psi, dt, spec; tol = tol),
+                                        1, 1, spec.Iradius, dt, cheb)
     D    = ChebyshevDense(length(psi))
     refresh = has_fields && any(_moves_beam, modifiers)   # frozen atoms: only a moved beam changes a field
 
@@ -690,7 +688,7 @@ function wfmc(psi::Vector{ComplexF64},
         end
         if has_modifiers
             track_spectrum!(plan, Heff_terms; recenter = false)
-            nsub, h, plan = _nonhermitian_split(plan, nsub, 1, spec.Iradius, dt, integrator)
+            nsub, h, plan = _nonhermitian_split(plan, nsub, 1, spec.Iradius, dt, cheb)
         end
         for q in 1:nsub
             mcwf_advance!(psi, Heff_terms, plan, D, h, jumps, photo_detectors, i, steps,
@@ -724,9 +722,13 @@ end
 _moves_beam(m) = m isa PositionModifier || m isa MoveModifier || m isa SetPositionModifier ||
                  (hasproperty(m, :field) && getproperty(m, :field) isa AbstractBeam)
 
+# PhotoDetectors are written when their bound jump fires, the others every output step.
+_split_detectors(detectors) = (PhotoDetector[d for d in detectors if d isa PhotoDetector],
+                               [d for d in detectors if !(d isa PhotoDetector)])
+
 # Exact jump times need the step's dense output, which only the Chebyshev
 # propagator provides.
-_require_chebyshev(::Chebyshev) = nothing
+_require_chebyshev(c::Chebyshev) = c
 _require_chebyshev(i) = throw(ArgumentError(
     "the wavefunction Monte Carlo solver needs the Chebyshev integrator (it places " *
     "each quantum jump on the step's dense output); got $(typeof(i))"))
@@ -816,15 +818,13 @@ function wfmc_semiclassical(psi::Vector{ComplexF64},
                             _q2::Vector{ComplexF64}                = copy(psi),
                             rng = Random.Xoshiro()) where {A}
 
-    _require_chebyshev(integrator)
+    cheb = _require_chebyshev(integrator)
     steps = length(tspan)
     dt    = _step_of(tspan, dt)
 
     _prob = Weights(zeros(length(jumps)))
 
-    # PhotoDetectors are written on jump firing, not in the per-step sweep.
-    photo_detectors = PhotoDetector[d for d in detectors if d isa PhotoDetector]
-    state_detectors = [d for d in detectors if !(d isa PhotoDetector)]
+    photo_detectors, state_detectors = _split_detectors(detectors)
     has_modifiers   = !isempty(modifiers)
     has_fields      = !isempty(fields)
     has_detectors   = !isempty(state_detectors)
@@ -838,8 +838,8 @@ function wfmc_semiclassical(psi::Vector{ComplexF64},
     # of the driven states' rotation. Jumps need none (see `mcwf_advance!`). The
     # non-Hermitian expansion needs its own bound, as in `wfmc`.
     nrad = rp === nothing ? 1 : _radiation_substeps(rp, H, dt, modifiers)
-    nsub, h, plan = _nonhermitian_split(plan_step(integrator, psi, dt, spec; tol = tol),
-                                        1, nrad, spec.Iradius, dt, integrator)
+    nsub, h, plan = _nonhermitian_split(plan_step(cheb, psi, dt, spec; tol = tol),
+                                        1, nrad, spec.Iradius, dt, cheb)
     D    = ChebyshevDense(length(psi))
     radiation_resume!(rp, psi)
     xbuf = [similar(a.x) for a in atoms]
@@ -854,7 +854,7 @@ function wfmc_semiclassical(psi::Vector{ComplexF64},
         # out of the sub-step loop: only the drives vary inside it, and those are
         # tracked there when there are modifiers.
         track_spectrum!(plan, Heff_terms)
-        nsub, h, plan = _nonhermitian_split(plan, nsub, nrad, spec.Iradius, dt, integrator)
+        nsub, h, plan = _nonhermitian_split(plan, nsub, nrad, spec.Iradius, dt, cheb)
         # The plane-wave phases moved with the atoms too.
         radiation_eval!(rp, psi, 1.0)
         t0 = (i - 1) * dt

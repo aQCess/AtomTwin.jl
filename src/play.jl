@@ -444,7 +444,7 @@ function _is_static(job::SimulationJob)
     end
     any(f -> f isa PlanarCoupling, job.fields) && return false
     for ms in (job.modifiers, job.boundary_modifiers), mi in ms, m in mi
-        _acts_on_beam(m) && return false
+        Dynamiq._moves_beam(m) && return false
     end
     isempty(job.beams) && return true
     T = isempty(job.times) ? 0.0 : job.times[end]
@@ -464,10 +464,6 @@ function _is_static(job::SimulationJob)
     end
     return true
 end
-
-_acts_on_beam(m) = m isa Dynamiq.PositionModifier || m isa Dynamiq.MoveModifier ||
-                   m isa Dynamiq.SetPositionModifier ||
-                   (hasproperty(m, :field) && getproperty(m, :field) isa Dynamiq.AbstractBeam)
 
 # A boundary modifier that moves a beam (an instant retune) changes the force at
 # the atoms' unchanged positions; the velocity-Verlet force cached from the previous
