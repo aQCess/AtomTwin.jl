@@ -28,25 +28,6 @@ function resolve(obj, param_values; cache=nothing, rng=Random.default_rng())
 end
 
 """
-    _resolve(x::Number, param_values, cache::IdDict, rng)
-
-Internal helper: numbers are already concrete and are returned unchanged.
-"""
-function _resolve(x::Number, param_values, cache::IdDict, rng) x end
-
-"""
-    _resolve(x::String, param_values, cache::IdDict, rng)
-    _resolve(x::Symbol, param_values, cache::IdDict, rng)
-    _resolve(x::Function, param_values, cache::IdDict, rng)
-
-Internal helpers: symbols and functions are treated as already-resolved
-primitives and returned unchanged.
-"""
-function _resolve(x::String, param_values, cache::IdDict, rng) x end
-function _resolve(x::Symbol, param_values, cache::IdDict, rng) x end
-function _resolve(x::Function, param_values, cache::IdDict, rng) x end
-
-"""
     _resolve(b::AbstractBeam, param_values, cache::IdDict, rng)
 
 Resolve a concrete beam to a **private copy** (cached per original beam), so the

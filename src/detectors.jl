@@ -5,7 +5,6 @@ Attach population, coherence, motion, and field detectors to a `System` to recor
 import .Dynamiq: PopulationDetectorSpec
 import .Dynamiq: CoherenceDetectorSpec
 import .Dynamiq: FieldDetectorSpec
-# import Dynamiq: MotionDetectorSpec
 
 """
     PopulationDetectorSpec(atom, level::AbstractLevel; name = "") -> Dynamiq.DetectorSpec

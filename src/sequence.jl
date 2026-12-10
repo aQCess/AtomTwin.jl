@@ -34,7 +34,7 @@ and coarse `dt` during slow phases.
 
 Sequences are usually constructed via the convenience constructor:
 
-`Sequence(dt::Float64)`
+`Sequence(dt)`
 
 which creates an empty sequence with the given default time step.
 """
@@ -50,7 +50,7 @@ Sequence(instructions::Vector{<:AbstractInstruction}, dt, downsample::Int) =
     Sequence(instructions, dt, downsample, 1e-6)
 
 """
-    Sequence(dt::Float64; downsample::Int = 1, tol::Float64 = 1e-6)
+    Sequence(dt::Real; downsample::Integer = 1, tol::Real = 1e-6)
 
 Create an empty `Sequence` with default time step `dt` and downsampling.
 
@@ -89,14 +89,14 @@ Use per-instruction overrides to optimize across protocol phases:
 seq = Sequence(1e-8)
 push!(seq, Pulse(c, t; dt=1e-9))      # fine dt for fast Rabi dynamics
 push!(seq, Wait(1e-6))                # coarse dt (default) for slow evolution
-push!(seq, Ramp(tw, r, a, t; downsample=10))  # sparse output for slow ramp
+push!(seq, RampRow(tw, r, a, t; downsample=10))  # sparse output for slow ramp
 ```
 """
-function Sequence(dt::Float64; downsample::Int = 1, tol::Float64 = 1e-6)
+function Sequence(dt::Real; downsample::Integer = 1, tol::Real = 1e-6)
     dt > 0 || throw(ArgumentError("dt must be positive, got $dt"))
     downsample > 0 || throw(ArgumentError("downsample must be positive, got $downsample"))
     tol > 0 || throw(ArgumentError("tol must be positive, got $tol"))
-    return Sequence(AbstractInstruction[], dt, downsample, tol)
+    return Sequence(AbstractInstruction[], Float64(dt), Int(downsample), Float64(tol))
 end
 
 """
@@ -126,10 +126,10 @@ seq = Sequence(; tol = 1e-9)      # tighter
 seq = Sequence(1e-9)              # explicit dt: a trace, and the control grid
 ```
 """
-function Sequence(; downsample::Int = 1, tol::Float64 = 1e-6)
+function Sequence(; downsample::Integer = 1, tol::Real = 1e-6)
     downsample > 0 || throw(ArgumentError("downsample must be positive, got $downsample"))
     tol > 0 || throw(ArgumentError("tol must be positive, got $tol"))
-    return Sequence(AbstractInstruction[], nothing, downsample, tol)
+    return Sequence(AbstractInstruction[], nothing, Int(downsample), Float64(tol))
 end
 
 """
@@ -154,8 +154,8 @@ length simply takes proportionally more or fewer steps — `tsteps` is not a
 per-instruction step count. Use the `dt` keyword on an individual instruction to
 override it, or `Sequence(; tol = ...)` to let the solver choose.
 """
-function Sequence(instruction_duration::Real, tsteps::Integer; downsample::Int = 1,
-                  tol::Float64 = 1e-6)
+function Sequence(instruction_duration::Real, tsteps::Integer; downsample::Integer = 1,
+                  tol::Real = 1e-6)
     instruction_duration > 0 ||
         throw(ArgumentError("instruction_duration must be positive, got $instruction_duration"))
     tsteps > 0 || throw(ArgumentError("tsteps must be positive, got $tsteps"))

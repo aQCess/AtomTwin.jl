@@ -43,8 +43,6 @@ Returns a tuple `(moves, nsteps)` where `moves` is a vector of `MoveModifier`
 objects and `nsteps` is the number of steps for the move segment.
 """
 function move(atoms, beams, displacement, duration, sweep, dt)
-    @assert duration ≥ 0 "duration must be non-negative, got $duration"
-    @assert length(displacement) == 3 "displacement must be 3D vector"
     duration == 0.0 && return (MoveModifier[], 0)
 
     # Resolve user input:
@@ -163,7 +161,8 @@ an aligned grid. `tsteps` is rounded up to a multiple of `samples` (with
 `downsample`, of both), so each step reads one held value.
 """
 function stepgrid(duration::Real, dt::Real, downsample::Integer = 1; samples::Integer = 1)
-    duration <= 0 && return (0, float(dt))
+    duration < 0 && throw(ArgumentError("duration must be non-negative, got $duration"))
+    duration == 0 && return (0, float(dt))
     tsteps = max(1, round(Int, duration / dt))
     samples > 1 && (tsteps = cld(tsteps, samples) * samples)
     if downsample > 1

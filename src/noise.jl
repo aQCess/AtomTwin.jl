@@ -142,9 +142,6 @@ end
 NOISE GENERATION - Multiple Dispatch on Noise Type
 =============================================================================#
 
-# Simple standard deviation without additional packages
-std(x) = sqrt(sum((xi - sum(x)/length(x))^2 for xi in x) / (length(x) - 1))
-
 """
     get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan; n_freqs = noise.n_freqs) -> (freqs, psd_values)
 

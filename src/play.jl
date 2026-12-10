@@ -123,7 +123,7 @@ end
 
 function _execute_shot!(shot, local_job, shot_rng, all_outputs_vec,
                         det_names, n_detectors, final_states, savefinalstate;
-                        frozen::Bool = false, kwargs...)
+                        frozen::Bool = false)
 
     result = _play(local_job; rng=shot_rng, savefinalstate=savefinalstate, frozen=frozen)
     
@@ -333,7 +333,7 @@ function _play_shots(job::SimulationJob;
                 recompile!(local_job; rng=shot_rngs[shot], kwargs...)
             _execute_shot!(shot, local_job, shot_rngs[shot],
                         all_outputs_vec, det_names, n_detectors, final_states,
-                        savefinalstate; frozen = frozen, kwargs...)
+                        savefinalstate; frozen = frozen)
             shot_callback !== nothing && shot_callback(shot, shots)
         end
     else
@@ -342,7 +342,7 @@ function _play_shots(job::SimulationJob;
                 recompile!(job; rng=shot_rngs[shot], kwargs...)
             _execute_shot!(shot, job, shot_rngs[shot],
                         all_outputs_vec, det_names, n_detectors, final_states,
-                        savefinalstate; frozen = frozen, kwargs...)
+                        savefinalstate; frozen = frozen)
             shot_callback !== nothing && shot_callback(shot, shots)
         end
     end

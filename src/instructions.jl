@@ -15,7 +15,7 @@ Any other beam is refused (switch the coupling it drives instead).
 !!! warning "Experimental"
     Switching a `System` beam is new in 0.2.2 and may change in 0.2.3.
 """
-const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam, GlobalCoupling, PlanarCoupling, Detuning, NoisyField}
+const Switchable = Union{Dynamiq.AbstractField, Dynamiq.AbstractBeam}
 
 """
     Pulse(couplings::Vector{<:Switchable}, duration, ampl, amplitudes, dt, downsample, interp)
@@ -51,8 +51,8 @@ Construct a `Pulse` acting on multiple couplings simultaneously, all with the sa
 - `amplitudes`: optional vector of amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
 - `interp`: how the envelope is read between samples — `:cubic` (default), `:linear` or `:constant`.
 """
-function Pulse(couplings::Vector, duration::Real; ampl=1.0, amplitudes=ComplexF64[], dt=nothing, downsample=nothing, interp=:cubic)
-    Pulse(couplings, Float64(duration), ampl, amplitudes, dt, downsample, interp)
+function Pulse(couplings::AbstractVector, duration::Real; ampl=1.0, amplitudes=ComplexF64[], dt=nothing, downsample=nothing, interp=:cubic)
+    Pulse(Switchable[couplings...], Float64(duration), ampl, amplitudes, dt, downsample, interp)
 end
 
 """
@@ -83,7 +83,7 @@ end
 Switch on one coupling or several, with optional per-instruction `dt` and `downsample`.
 """
 On(coupling::Switchable; dt=nothing, downsample=nothing) = On([coupling], dt, downsample)
-On(couplings::AbstractVector{<:Switchable}; dt=nothing, downsample=nothing) =
+On(couplings::AbstractVector; dt=nothing, downsample=nothing) =
     On(Switchable[couplings...], dt, downsample)
 
 """
@@ -107,7 +107,7 @@ end
 Switch off one coupling or several, with optional per-instruction `dt` and `downsample`.
 """
 Off(coupling::Switchable; dt=nothing, downsample=nothing) = Off([coupling], dt, downsample)
-Off(couplings::AbstractVector{<:Switchable}; dt=nothing, downsample=nothing) =
+Off(couplings::AbstractVector; dt=nothing, downsample=nothing) =
     Off(Switchable[couplings...], dt, downsample)
 
 """
@@ -141,7 +141,7 @@ Move one or more columns of tweezers simultaneously.
 - `sweep` is the sweep profile: built-in symbol (`:linear`, `:cosine`, `:min_jerk`)
   or custom function `s -> f(s)` mapping [0,1] → [0,1].
 """
-mutable struct MoveCol <: AbstractInstruction
+struct MoveCol <: AbstractInstruction
     tweezers::TweezerArray
     cols::AbstractVector{Int}
     delta::Union{Float64, Parameter, ParametricExpression}
