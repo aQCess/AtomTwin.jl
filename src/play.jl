@@ -432,7 +432,7 @@ function _play(job::SimulationJob;
         end
     end
 
-    final_state = savefinalstate ? copy(job.state) : nothing
+    final_state = savefinalstate && job.state !== nothing ? copy(job.state) : nothing
     return (detectors = _detector_outputs(job), times = job.times, final_state = final_state)
 end
 

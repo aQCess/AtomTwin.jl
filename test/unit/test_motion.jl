@@ -166,6 +166,7 @@ end
         s = System(a); add_detector!(s, MotionDetectorSpec(a; name = "r"))
         q = Sequence(1e-7); push!(q, Wait(1e-6))
         @test play(s, q).detectors["r"][1, :] ≈ [3e-6, 1e-8]
+        @test play(s, q; savefinalstate = true).final_states == [nothing]   # no quantum state
     end
 end
 
