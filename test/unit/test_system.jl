@@ -124,14 +124,15 @@ end
 
     gm = HyperfineManifold(0//1, 0; label = "¹S₀", term = l"1S0", g_F = 0.0)
     em = HyperfineManifold(1//1, 1; label = "³P₁", term = l"3P1", g_F = 1.5)
-    function shifted(active)
+    function shifted(active; switch = false)
         yb = Ytterbium174Atom(; levels = [gm[0], em[0]])
         tw = GaussianBeam(λ = 767e-9, w0 = 1e-6, P = 50e-3, pol = [0, 0, 1.0])
         s = System(yb, tw)
-        add_light_shift!(s, yb, [gm[0], em[0]], tw; active = active)
+        ls = add_light_shift!(s, yb, [gm[0], em[0]], tw; active = active)
         c = add_coupling!(s, yb, gm[0] => em[0], 2π * 1e6; active = false)
         add_detector!(s, PopulationDetectorSpec(yb, em[0]; name = "Pe"))
         q = Sequence(1e-9)
+        switch && push!(q, On(ls))
         @sequence q begin
             Pulse([c], 0.5e-6)
         end
@@ -139,6 +140,7 @@ end
     end
     @test shifted(false) ≈ 1 atol = 1e-6             # on resonance: unshifted
     @test shifted(true) < 1e-2                       # shifted off resonance
+    @test shifted(false; switch = true) ≈ shifted(true)   # the returned fields switch it
 end
 
 @testset "every shot and run starts from its declared state" begin

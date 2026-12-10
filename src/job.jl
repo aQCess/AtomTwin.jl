@@ -418,6 +418,8 @@ function compile(user_sys::System, seq::Sequence;
         end
     end
     resolved_fields = [obj for obj in resolved_fields]   # eltype inferred from content
+    # Again after Phase 3: a `LightShiftNode` builds a new field at every `compile`.
+    _bind_node_outputs!(cache, user_sys, sys)
 
     # Create global time reference for noisy fields
     global_time_ref = Ref(0.0)
@@ -727,18 +729,24 @@ end
 # immutable structs (`Detuning` is one).
 function _handle_map(user_sys::System, sys::System)
     cache = IdDict{Any, Any}()
-    bind!(u, c) = (cache[u] = c; cache[c] = c)
-    for (u, c) in zip(user_sys.nodes, sys.nodes)
-        fu, fc = node_output(u), node_output(c)
-        (fu isa AtomTwin.Dynamiq.AbstractField || fu isa Jump) && bind!(fu, fc)
-        fu isa NoisyField && bind!(fu.coupling, fc.coupling)
-    end
+    _bind_node_outputs!(cache, user_sys, sys)
     for (u, c) in zip(user_sys.beams, sys.beams)
-        bind!(u, c)
+        _bind!(cache, u, c)
     end
     for (u, c) in zip(user_sys.atoms, sys.atoms)
-        bind!(u, c)
-        bind!(u.inner, c.inner)
+        _bind!(cache, u, c)
+        _bind!(cache, u.inner, c.inner)
+    end
+    return cache
+end
+
+_bind!(cache, u, c) = (cache[u] = c; cache[c] = c)
+
+function _bind_node_outputs!(cache, user_sys::System, sys::System)
+    for (u, c) in zip(user_sys.nodes, sys.nodes)
+        fu, fc = node_output(u), node_output(c)
+        (fu isa AtomTwin.Dynamiq.AbstractField || fu isa Jump) && _bind!(cache, fu, fc)
+        fu isa NoisyField && _bind!(cache, fu.coupling, fc.coupling)
     end
     return cache
 end

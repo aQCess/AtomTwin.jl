@@ -186,7 +186,7 @@ By default each level is shifted by its own trap potential `U/ħ = −α I/(2c �
 against one level instead, which sets that level's shift to zero and leaves the
 others as differences — convenient when only a transition frequency matters.
 
-Returns the created nodes, so they can be switched with `On`/`Off` like a coupling.
+Returns the created fields, so they can be switched with `On`/`Off` like a coupling.
 """
 function add_light_shift!(system, atom::AbstractAtom, levels, beam;
                           reference = nothing, active::Bool = true)
@@ -201,14 +201,14 @@ function add_light_shift!(system, atom::AbstractAtom, levels, beam;
                     q_axis = getquantizationaxis(system), tensor_pairs = :fit)
     end
 
-    nodes = LightShiftNode[]
+    fields = Dynamiq.AbstractField[]
     for l in lvls
         node = LightShiftNode(atom, l, beam; reference = reference, active = active)
         build_node!(node, system.basis)
         push!(system, node)
-        push!(nodes, node)
+        push!(fields, node._field)
     end
-    return nodes
+    return fields
 end
 
 add_light_shift!(system, atom::AbstractAtom, level::AbstractLevel, beam; kwargs...) =
