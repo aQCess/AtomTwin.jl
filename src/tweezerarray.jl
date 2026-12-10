@@ -129,7 +129,7 @@ and the second column.
 Beam at (row=i, col=j) has linear index (i-1)*ncol + j
 """
 Base.getindex(t::TweezerArray, i::Int, j::Int) =
-        t.beams[(i - 1) * length(t.col_freqs) + j]
+        t.beams[LinearIndices((length(t.col_freqs), length(t.row_freqs)))[j, i]]
 
 
 """

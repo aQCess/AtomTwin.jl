@@ -415,14 +415,8 @@ function Base.show(io::IO, ::MIME"text/plain", sys::System)
     det_summaries = String[]
     for d in sys.detector_specs
         ty = string(d.kind)
-        name_str = ""
-        if hasfield(typeof(d), :kwargs)
-            kw = getfield(d, :kwargs)
-            if haskey(kw, :name)
-                name_str = string(" \"", kw[:name], "\"")
-            end
-        end
-        push!(det_summaries, ty * name_str)
+        name = get(d.params, :name, "")
+        push!(det_summaries, isempty(name) ? ty : string(ty, " \"", name, "\""))
     end
 
     basis_str = has_basis ? "dim = $(sys.basis.dim)" : "none"
