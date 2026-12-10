@@ -53,6 +53,9 @@ before are now errors (listed under Changed).
   `Parallel` ends at its own duration.
 - Radiation-force sub-steps follow the drives' couplings, not the level span (a 556 nm
   imaging step runs 46× faster); `:constant` pulses step on their sample boundaries.
+- MCWF sub-steps follow the centred spectral width: a light shift common to all levels
+  costs none (`yb174_tweezer_cooling` 1.9× faster). Single trajectories change, their
+  statistics do not.
 - Species masses are AME2020 isotope masses; the Rb D1 reduced dipole is 4.231 ea₀;
   Zeeman shifts use `μ_B` from the unit constants.
 
