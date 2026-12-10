@@ -1,4 +1,22 @@
 """
+    Segment
+
+One compiled instruction: the `modifiers` updated at every solver step, the
+`boundary_modifiers` run at its start and end, its `detectors`, its solver grid
+`tspan` (absolute times, possibly a single one), its step `dt` (which `tspan` alone
+does not give) and `downsample`. Each field is concretely typed, so running a segment
+is one dynamic dispatch per instruction and none per step.
+"""
+struct Segment{M, B, D, T}
+    modifiers::M
+    boundary_modifiers::B
+    detectors::D
+    tspan::T
+    dt::Float64
+    downsample::Int
+end
+
+"""
     SimulationJob{S}
 
 Compiled simulation execution structure containing all runtime state and operators.
@@ -12,25 +30,17 @@ reaches the user's `System`, two jobs compiled from one `System` are independent
 and a change to the `System` after `compile` takes effect at the next `compile`.
 
 # Structure
-- **Runtime state** (reset between shots): `state`, `atoms`, `beams` (restored from
-  `initial_state` / `initial_atoms` / `initial_beams`)
-- **Execution structures** (shared across shots): `fields`, `jumps`, `modifiers`
-- **Detectors**: `detectors` (per-instruction), `detector_outputs` (views to results)
-- **Time grids**: `times` (global downsampled), `local_tspans` (per-instruction solver time grids)
-- **Configuration**: `downsamples` (per-instruction downsample factors), `tol`
-  (target local relative error per step, forwarded to the propagator)
+- **Runtime state** (reset between shots, see `_reset_shot!`): `state`, `atoms`,
+  `beams` (restored from `initial_state` / `initial_atoms` / `initial_beams`)
+- **Execution structures** (shared across shots): `fields`, `jumps`, and one
+  [`Segment`](@ref) per instruction (its modifiers, detectors and solver grid)
+- **Outputs**: `detector_outputs` (the segments' detectors write views of it) on the
+  output grid `times`
+- **Configuration**: `tol` (target local relative error per step, forwarded to the
+  propagator), `integrator`
 
-# Per-Instruction Customization
-
-When the `Sequence` has per-instruction overrides (e.g., `push!(seq, Pulse(...; dt=1e-9))`),
-the `SimulationJob` builds heterogeneous time grids:
-- Each instruction gets its own `local_tspans[i]` with the appropriate timestep
-- Downsampling is applied per-instruction via `downsamples[i]`
-- The returned `times` array is non-uniform (concatenation of per-instruction downsampled grids)
-
-# Performance Notes
-- Detector types are automatically concretized for optimal performance
-- Per-instruction customization has negligible overhead (computed at compile time)
+With per-instruction `dt` or `downsample` overrides the segments' grids differ, and
+`times`, their concatenation, is non-uniform.
 """
 struct SimulationJob{S}
     state::S
@@ -45,18 +55,10 @@ struct SimulationJob{S}
     nodes::Vector{AbstractNode}              # the job's system's nodes, topologically sorted
     outputs::Vector{Pair{AbstractNode,Any}}  # node => its field or jump, in node order
     jumps::Vector{Jump}
-    modifiers::Vector{Any}          # Vector{Vector{AbstractModifier}} — inner-loop, passed to evolve!
-    boundary_modifiers::Vector{Any} # Vector{Vector{AbstractBoundaryModifier}} — called at instruction boundaries only
-    detectors::Vector{Any}          # Vector{Vector{<:AbstractDetector}} — element type varies per instruction
-    local_tspans::Vector     # Vector of SubArray views into full time grid, one per instruction
+    segments::Vector{Segment}  # one per instruction
     detector_outputs::Dict{String, Any}
     detector_grids::Dict{String, Any}  # detectors with their own `tspan`: see `_detector_grid`
-    times::Vector{Float64}   # downsampled time grid (length = sum(t_steps[i] ÷ downsamples[i]))
-    downsamples::Vector{Int} # per-instruction downsample factors
-    inst_dts::Vector{Float64}# per-instruction OUTPUT step; the solver needs it
-                             # explicitly because `local_tspans[i]` may hold a
-                             # single absolute time, from which no spacing can
-                             # be recovered
+    times::Vector{Float64}   # output grid
     tol::Float64             # target local relative error, forwarded to the propagator
     integrator::Dynamiq.AbstractIntegrator  # propagator backend, forwarded to the solver
     system::System           # the job's private copy of the System (nodes, atoms, specs)
@@ -316,6 +318,9 @@ function compile(user_sys::System, seq::Sequence;
     grid = _time_grids(lowered.step_counts, lowered.dts, lowered.downsamples)
     detectors, detector_outputs, detector_grids =
         _build_detectors(sys, grid, clicks_jumps, resolve_target)
+    segments = Segment[Segment(lowered.modifiers[i], lowered.boundary_modifiers[i], detectors[i],
+                               grid.local_tspans[i], lowered.dts[i], lowered.downsamples[i])
+                       for i in eachindex(detectors)]
 
     # What a shot starts from (see `_reset_shot!`): modifiers move and ramp the
     # trapping beams in place, and a shot moves the atoms.
@@ -328,11 +333,20 @@ function compile(user_sys::System, seq::Sequence;
     return SimulationJob(qstate, qstate === nothing ? nothing : copy(qstate),
                         atoms, beams, initial_beams, initial_atoms, fields,
                         n_auto_fields, sorted_nodes, outputs, jumps,
-                        lowered.modifiers, lowered.boundary_modifiers, detectors, grid.local_tspans,
-                        detector_outputs, detector_grids, grid.times, lowered.downsamples,
-                        lowered.dts, seq.tol, integrator, sys, parameter_names, param_values,
-                        noise_bases)
+                        segments, detector_outputs, detector_grids, grid.times, seq.tol,
+                        integrator, sys, parameter_names, param_values, noise_bases)
 end
+
+"""
+    _narrow(v, T) -> Vector
+
+`v` typed by its content: a concrete eltype when its elements share a type, else the
+`Union` of their types (an empty `v` gives `T[]`). The solvers iterate these vectors
+in their inner loops; a call on an element of a small `Union` is split by the
+compiler, where one on an abstract eltype is a dynamic dispatch that boxes.
+"""
+_narrow(v, ::Type{T}) where {T} =
+    isempty(v) ? T[] : Union{unique!(map(typeof, v))...}[x for x in v]
 
 # A keyword may name any `Parameter` of the system or the sequence; a replay only the
 # system's, since instructions are resolved at `compile` only. Returns the latter.
@@ -354,16 +368,15 @@ function _check_photodetectors(sys, density_matrix)
 end
 
 # Resolve the beam nodes and the quantization axis (the tensor light shift needs it),
-# then every beam the atoms see: the System's trapping beams, then the coupling beams.
-# The vector's eltype is taken from its content: `force` visits every beam for every
-# atom at every step.
+# then every beam the atoms see: the System's trapping beams, then the coupling beams
+# (`force` visits every one for every atom at every step).
 function _compile_beams!(sys, sorted_nodes, cache, rng, param_values)
     for node in sorted_nodes
         (node isa BeamNode || node isa QuantizationAxisNode) &&
             compile_node!(node, sys.basis, rng, param_values)
     end
     trapping = AbstractBeam[resolve(b, param_values; cache=cache, rng=rng) for b in sys.beams]
-    beams = [b for b in vcat(trapping, _coupling_beams(sorted_nodes))]
+    beams = _narrow(vcat(trapping, _coupling_beams(sorted_nodes)), AbstractBeam)
     return trapping, beams
 end
 
@@ -410,7 +423,7 @@ function _compile_fields!(sys, sorted_nodes, atoms, trapping, rng, param_values)
             end
         end
     end
-    return [f for f in fields], jumps, n_auto_fields, outputs, clicks_jumps   # eltype from content
+    return _narrow(fields, AtomTwin.Dynamiq.AbstractField), jumps, n_auto_fields, outputs, clicks_jumps
 end
 
 # The initial quantum state, or `nothing` for a classical run. The detectors bind to
@@ -457,8 +470,7 @@ function _lower_sequence(seq, atoms, fields, cache, resolve_target, integrator, 
             _, dt = stepgrid(dur, dt, ds; samples = ns)
         end
         mods, bmods, n_steps = lower(atoms, resolved, dt; resolve_target = resolve_target)
-        # Narrowed: the solver calls `update!` on every modifier at every sub-step.
-        modifiers[i] = isempty(mods) ? mods : identity.(mods)
+        modifiers[i] = _narrow(mods, AbstractModifier)   # `update!`d at every sub-step
         boundary_modifiers[i] = bmods
         step_counts[i] = n_steps
         dts[i] = (dur > 0 && n_steps > 0) ? dur / n_steps : dt_req
@@ -515,9 +527,8 @@ function _time_grids(step_counts, dts, downsamples)
     return (; times, local_tspans, ds_offsets)
 end
 
-# Output storage and the per-instruction detectors writing into views of it. Each
-# per-instruction vector is narrowed to its content (`write_detectors!` runs once per
-# output step); an empty one stays `AbstractDetector[]`, which the solvers accept.
+# Output storage and the per-instruction detectors writing into views of it (each
+# instruction's narrowed: `write_detectors!` runs once per output step).
 function _build_detectors(sys, grid, clicks_jumps, resolve_target)
     (; times, ds_offsets) = grid
     specs = sys.detector_specs
@@ -530,7 +541,7 @@ function _build_detectors(sys, grid, clicks_jumps, resolve_target)
             v = ndims(vals[j]) == 1 ? view(vals[j], rows) : view(vals[j], rows, :)
             build_detector(specs[j], view(times, rows), v, resolve_target, sys)
         end
-        detectors[i] = isempty(dets) ? AbstractDetector[] : identity.(dets)
+        detectors[i] = _narrow(dets, AbstractDetector)
     end
 
     # Bind each PhotoDetector to the jumps it counts (`add_decay!(...; clicks)`).

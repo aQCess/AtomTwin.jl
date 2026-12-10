@@ -253,8 +253,8 @@ function _play_shots(job::SimulationJob;
     
     # Multi-shot handling
     n_times = length(job.times)
-    n_detectors = length(job.detectors[1])
-    det_names = [job.detectors[1][j].name for j in 1:n_detectors]
+    det_names = [d.name for d in job.segments[1].detectors]
+    n_detectors = length(det_names)
     
     # Allocate output storage sized from the detector outputs (all instructions, or
     # the detector's own `tspan`)
@@ -384,45 +384,43 @@ function _play(job::SimulationJob;
                 frozen::Bool=false,
                 rng=Random.Xoshiro())
 
-    n_instructions = length(job.modifiers)
-    if job.state === nothing
-        # Classical evolution
-        # An instruction with no steps (`On`, `Off`, a retune) still switches:
-        # its boundary modifiers run, only the evolution is skipped.
-        @inbounds for i in 1:n_instructions
-            for m in job.boundary_modifiers[i]; begin_instruction!(m); end
-            for m in job.modifiers[i]; begin_instruction!(m); end
-            _reprime_forces!(job, i)
-            isempty(job.local_tspans[i]) ||
-                evolve!(job.atoms, job.local_tspans[i];
-                        beams=job.beams, modifiers=job.modifiers[i],
-                        detectors=job.detectors[i], rng=rng, frozen=false,
-                        downsample=job.downsamples[i], dt=job.inst_dts[i])
-            for m in job.boundary_modifiers[i]; end_instruction!(m); end
-        end
-    else
-        # Atoms move unless the caller freezes them (`play(…; frozen = true)`).
-        # A run in which nothing can move them takes the frozen solvers instead —
-        # same answer, less work (see `_is_static`).
-        frozen = frozen || _is_static(job)
-        @inbounds for i in 1:n_instructions
-            for m in job.boundary_modifiers[i]; begin_instruction!(m); end
-            for m in job.modifiers[i]; begin_instruction!(m); end
-            _reprime_forces!(job, i)
-            isempty(job.local_tspans[i]) ||
-                evolve!((job.state, job.atoms), job.local_tspans[i];
-                        fields=job.fields, beams=job.beams, jumps=job.jumps,
-                        modifiers=job.modifiers[i], detectors=job.detectors[i],
-                        rng=rng, frozen=frozen, downsample=job.downsamples[i],
-                        dt=job.inst_dts[i],
-                        tol=_propagator_tol(job.tol), steptol=job.tol,
-                        integrator=job.integrator)
-            for m in job.boundary_modifiers[i]; end_instruction!(m); end
-        end
+    # Atoms move unless the caller freezes them (`play(…; frozen = true)`). A run in
+    # which nothing can move them takes the frozen solvers instead — same answer,
+    # less work (see `_is_static`). A classical run has nothing to freeze for.
+    frozen = job.state !== nothing && (frozen || _is_static(job))
+    for seg in job.segments
+        _run_segment!(seg, job, frozen, rng)
     end
 
     final_state = savefinalstate && job.state !== nothing ? copy(job.state) : nothing
     return (detectors = _detector_outputs(job), times = job.times, final_state = final_state)
+end
+
+# One instruction. An instruction with no steps (`On`, `Off`, a retune) still
+# switches: its boundary modifiers run, only the evolution is skipped. `seg` is
+# concretely typed here (the call is the dispatch per instruction).
+function _run_segment!(seg::Segment, job::SimulationJob, frozen::Bool, rng)
+    for m in seg.boundary_modifiers; begin_instruction!(m); end
+    for m in seg.modifiers; begin_instruction!(m); end
+    _reprime_forces!(job, seg)
+    if !isempty(seg.tspan)
+        if job.state === nothing
+            evolve!(job.atoms, seg.tspan;
+                    beams=job.beams, modifiers=seg.modifiers,
+                    detectors=seg.detectors, rng=rng, frozen=false,
+                    downsample=seg.downsample, dt=seg.dt)
+        else
+            evolve!((job.state, job.atoms), seg.tspan;
+                    fields=job.fields, beams=job.beams, jumps=job.jumps,
+                    modifiers=seg.modifiers, detectors=seg.detectors,
+                    rng=rng, frozen=frozen, downsample=seg.downsample,
+                    dt=seg.dt,
+                    tol=_propagator_tol(job.tol), steptol=job.tol,
+                    integrator=job.integrator)
+        end
+    end
+    for m in seg.boundary_modifiers; end_instruction!(m); end
+    return nothing
 end
 
 """
@@ -443,7 +441,7 @@ function _is_static(job::SimulationJob)
         (any(!iszero, a.v) || !isempty(a.lambda)) && return false
     end
     any(f -> f isa PlanarCoupling, job.fields) && return false
-    for ms in (job.modifiers, job.boundary_modifiers), mi in ms, m in mi
+    for seg in job.segments, ms in (seg.modifiers, seg.boundary_modifiers), m in ms
         Dynamiq._moves_beam(m) && return false
     end
     isempty(job.beams) && return true
@@ -468,8 +466,8 @@ end
 # A boundary modifier that moves a beam (an instant retune) changes the force at
 # the atoms' unchanged positions; the velocity-Verlet force cached from the previous
 # instruction is then stale and the next drift would use it (an O(dt) error).
-function _reprime_forces!(job, i)
-    any(m -> m isa Dynamiq.SetPositionModifier, job.boundary_modifiers[i]) || return
+function _reprime_forces!(job, seg)
+    any(m -> m isa Dynamiq.SetPositionModifier, seg.boundary_modifiers) || return
     for a in job.atoms
         Dynamiq.reset_force!(a)
     end
