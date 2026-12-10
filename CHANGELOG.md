@@ -38,7 +38,10 @@ before are now errors (listed under Changed).
   integrator; a wavelength in metres; a species without defaults lacking `mass`/`I`; a
   `PlanarBeam` as trapping beam; `On`/`Off`/`Pulse` on a beam that is not the
   System's; two detectors with one name; duplicate levels; an F outside `|J−I| … J+I`;
-  `noise` with a beam-derived coupling.
+  `noise` with a beam-derived coupling; a negative instruction duration; a beam-form
+  `add_coupling!` given something that is not a beam; a manifold indexed by an `m`
+  it lacks (`KeyError`). Argument checks of the level and polarizability-model
+  constructors raise `ArgumentError`.
 - g-factors default from species data (`g_J`, `g_I`); a level of a generic `Atom` needs
   an explicit `g_F` for `add_zeeman_detunings!`.
 - `compile` works on a private copy of the `System`: jobs no longer retune each other,
@@ -58,6 +61,14 @@ before are now errors (listed under Changed).
   statistics do not.
 - Species masses are AME2020 isotope masses; the Rb D1 reduced dipole is 4.231 ea₀;
   Zeeman shifts use `μ_B` from the unit constants.
+- `add_light_shift!` returns the fields it adds, like every `add_*!`, and they can be
+  switched by `On`/`Off`/`Pulse`.
+- FFTW is no longer a dependency (it was loaded and never used).
+
+### Removed
+
+- Dynamiq's unused exports `base_atom`, `base_coupling`, `getbeam` (and the undefined
+  `build_detectors`), and internal dead code.
 
 ### Deprecated
 
@@ -93,6 +104,24 @@ before are now errors (listed under Changed).
   amplitudes); `PlanarBeam` keyword form; `is_classical` was always `false`.
 - `[[4,2,2]]` examples: Rydberg drive derived from the beam, decay rate `1/τ`, ³P₀
   trapped, tweezers off for the gate, post-selected fidelities as ratios of means.
+- MCWF fired a switched-off decay channel (it weighed jumps by ‖Lψ‖² alone).
+- `scattering_rate_per_Wcm2` omitted each line's strength factor: `J ≥ ½` states were
+  1.5–9× too high (Rb 5S₁/₂ now matches Grimm et al.).
+- A `FineLevel` on an isotope with nuclear spin (Yb-171 ³P₁) got no tensor sublevel
+  mixing.
+- `maxoccupations` counted level indices, not levels: wrong basis when atoms list their
+  levels in different orders.
+- `ℓ'` did not conjugate the coefficients of a complex superposition.
+- `Atom(; x, v)` were overwritten at every run; they now set `x_init`/`v_init`.
+- `@sequence` pushed `if`/`while` conditions and dropped `elseif` branches.
+- `compile(…; initial_state = level)`; `savefinalstate` on a classical run; a vector
+  `add_detector!` skipped the duplicate-name check; public `resolve` on a vector
+  `Parameter` with `std` or a `MixedPolarization` beam.
+- A `NoisyField`'s `n_freqs` was ignored (the model's was used); `laser_freq_psd`
+  interpolated a synthesised grid (3.9 % off) instead of the model's PSD.
+- A `:constant` move/ramp read the previous bin at a rounded sample edge.
+- `TweezerArray[i, j]` past the last column returned the next row's beam; `System`
+  display omitted detector names.
 
 ---
 
