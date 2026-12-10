@@ -575,6 +575,10 @@ function update!(d::VdWInteraction, ::Real)
     return nothing
 end
 
+# The fields whose `update!` recomputes `_coeff` from geometry (see `envelope`).
+const GeometricField = Union{PlanarCoupling, GaussianCoupling, StarkShiftAC,
+                             StarkShiftACTensor, VdWInteraction}
+
 """
     envelope(f) -> Base.RefValue{ComplexF64}
 
@@ -590,9 +594,7 @@ written there, leaving it permanently on. Those keep the commanded amplitude in
 product current when the amplitude is written between updates.
 """
 envelope(f) = f._coeff
-envelope(f::Union{PlanarCoupling, GaussianCoupling, StarkShiftAC, StarkShiftACTensor,
-                  VdWInteraction}) =
-    Envelope(f._amplitude, f._coeff, f._geom)
+envelope(f::GeometricField) = Envelope(f._amplitude, f._coeff, f._geom)
 
 """
     Envelope
@@ -747,7 +749,7 @@ function Base.show(io::IO, ::MIME"text/plain", f::AbstractField)
     H = f.H
     println(io, "└─ H:          ",
             H.dim, "×", H.dim,
-            " operator (", length(H.forward) + length(H.reverse), " nonzero elements")
+            " operator (", length(H.forward) + length(H.reverse), " nonzero elements)")
 end
 
 function Base.show(io::IO, d::AbstractDissipator)
@@ -787,5 +789,5 @@ function Base.show(io::IO, ::MIME"text/plain", d::AbstractDissipator)
     J = getfield(d, :J)
     println(io, "└─ J:        ",
             J.dim, "×", J.dim,
-            " operator (", length(J.forward) + length(J.reverse), " nonzero elements")
+            " operator (", length(J.forward) + length(J.reverse), " nonzero elements)")
 end

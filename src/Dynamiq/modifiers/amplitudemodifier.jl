@@ -57,15 +57,14 @@ envelope's value at time `t` within the instruction.
 end
 
 """
-    AmplitudeModifier(field::Union{PlanarCoupling,GaussianCoupling,StarkShiftAC,VdWInteraction}, vals, duration)
+    AmplitudeModifier(field::GeometricField, vals, duration)
 
 For a field whose `update!` recomputes `_coeff` from geometry, write to its
 [`envelope`](@ref) instead, so the commanded amplitude and the geometric factor
 both reach the Hamiltonian without overwriting each other, also when the solver
 resamples the amplitude between two `update!`s.
 """
-function AmplitudeModifier(field::Union{PlanarCoupling, GaussianCoupling,
-                                        StarkShiftAC, VdWInteraction},
+function AmplitudeModifier(field::GeometricField,
                            vals::AbstractVector{<:Number},
                            duration::Real; interp::Symbol = :cubic)
     AmplitudeModifier(envelope(field), vals, duration; interp = interp)
