@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- `add_coupling!(sys, atom, g => e, Ω_π, Ω_σ⁺, Ω_σ⁻)` on a sublevel pair with `beam` or
+  `noise` threw a `MethodError`.
+
+---
+
 ## [0.2.2] — 2026-12-09
 
 Numerical results change in this release: laser phase noise, Gaussian-beam couplings
