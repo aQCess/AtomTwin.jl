@@ -602,11 +602,14 @@ function recompile!(job::SimulationJob;
             recompile_node!(node, nothing, rng, param_values)
     end
 
-    # Collect beams for atom reinitialization. `job.beams` is the trapping beams
-    # followed by the compile-time coupling beams (see `compile`); take only the
-    # former, since the coupling beams were just re-resolved.
-    resolved_coupling = _coupling_beams(sorted_nodes)
-    all_beams = vcat(job.beams[1:length(job.initial_beams)], resolved_coupling)
+    # `job.beams` is the trapping beams followed by the coupling beams (see
+    # `compile`). A parametric coupling beam was just resolved to a new object:
+    # put it in place of the old one, so the polarizability and the dipole force
+    # see the beam the couplings drive with.
+    ntrap = length(job.initial_beams)
+    for (k, b) in enumerate(_coupling_beams(sorted_nodes))
+        job.beams[ntrap + k] = b
+    end
 
     # Phase 2: reinitialize atoms, with the same quantization axis `compile`
     # used. The tensor polarizability depends on it, so omitting it recomputes α
@@ -614,7 +617,7 @@ function recompile!(job::SimulationJob;
     q_axis = getquantizationaxis(sys)
     _set_photon_dipoles!(sys, q_axis)
     for i in 1:length(sys.atoms)
-        initialize!(sys.atoms[i], job.atoms[i]; beams=all_beams, rng=rng,
+        initialize!(sys.atoms[i], job.atoms[i]; beams=job.beams, rng=rng,
                     param_values=param_values, q_axis=q_axis)
     end
 

@@ -161,6 +161,24 @@ end
         @test X[:, 2] == X[:, 1] && X[:, 3] == X[:, 1]
     end
 
+    ## A parametric coupling beam traps with the power it is replayed at.
+    let
+        S = FineManifold(0; label = "1S0", term = l"1S0")
+        P = FineManifold(1; label = "3P1", term = l"3P1")
+        a = Ytterbium171Atom(; levels = [S..., P...], x_init = [0.5e-6, 0.0, 0.0])
+        sys = System(a)
+        add_coupling!(sys, a, S => P, GaussianBeam(532e-9, 1e-6, Parameter(:P, 1e-3));
+                      d_red = 1e-35)
+        add_detector!(sys, MotionDetectorSpec(a; dims = [1], name = "x"))
+        seq = Sequence(1e-8); push!(seq, Wait(2e-6))
+        x(o) = o.detectors["x"][end]
+
+        fresh = x(play(sys, seq; initial_state = [S[0]], P = 5e-3))
+        job   = compile(sys, seq; initial_state = [S[0]])
+        @test x(play(job, sys)) != fresh                       # the power matters
+        @test x(play(job, sys; P = 5e-3)) == fresh
+    end
+
     ## `x`, `v` start every run, as `x_init`, `v_init` do
     let a = Atom(; levels = [Level("g")], x = [3e-6, 0.0, 0.0], v = [0.0, 0.1, 0.0])
         s = System(a); add_detector!(s, MotionDetectorSpec(a; name = "r"))
