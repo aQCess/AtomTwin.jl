@@ -79,7 +79,6 @@ function main()
     @sequence seqd begin
         Pulse(csd, DURATION)
     end
-    # `rng`, not `seed` -- `play` has no `seed` keyword; see bench1 for the trap.
     r = bench(() -> play(sysd, seqd; initial_state = fill(gd, N), shots = 1,
                          rng = MersenneTwister(7)))
     err = relerr(r.value.detectors["P_e"], exact_rabi.(r.value.times))

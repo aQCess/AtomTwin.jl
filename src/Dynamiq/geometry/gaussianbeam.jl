@@ -16,6 +16,7 @@ Fields:
 - `I0::Float64`: Peak intensity at the waist.
 - `w0z::Float64`: Effective axial waist (harmonic approximation) in meters.
 - `r0::Vector{Float64}`: Beam center position \\((x_0, y_0, z_0)\\).
+- `pol::Vector{ComplexF64}`: Unit polarization vector in global coordinates.
 - `_coeff::Base.RefValue{ComplexF64}`: Complex amplitude envelope used by
   time-dependent modifiers.
 
@@ -335,7 +336,7 @@ Fields:
 - `k::Vector{Float64}`: Propagation direction (normalized).
 - `u::Vector{Float64}`: Local x axis (perpendicular to `k`).
 - `v::Vector{Float64}`: Local y axis (perpendicular to `k` and `u`).
-- `pol::Vector{complexF64}`: complex polarization vector in global coordinates
+- `pol::Vector{ComplexF64}`: Complex polarization vector in global coordinates.
 - `_coeff::Base.RefValue{ComplexF64}`: Complex amplitude envelope.
 
 The beam profile is elliptical in the transverse plane spanned by `u` and `v`.

@@ -7,7 +7,7 @@ import .Dynamiq: CoherenceDetectorSpec
 import .Dynamiq: FieldDetectorSpec
 
 """
-    PopulationDetectorSpec(atom, level::AbstractLevel; name = "") -> Dynamiq.DetectorSpec
+    PopulationDetectorSpec(atom, level::AbstractLevel; name = "", tspan = nothing) -> Dynamiq.DetectorSpec
 
 AtomTwin convenience wrapper to define a population detector using level
 objects instead of integer indices.
@@ -29,7 +29,7 @@ function PopulationDetectorSpec(atom::AbstractAtom, level::AbstractLevel; name::
 end
 
 """
-    CoherenceDetectorSpec(atom, levels::Pair{<:AbstractLevel,<:AbstractLevel}; name = "") -> Dynamiq.DetectorSpec
+    CoherenceDetectorSpec(atom, levels::Pair{<:AbstractLevel,<:AbstractLevel}; name = "", tspan = nothing) -> Dynamiq.DetectorSpec
 
 AtomTwin convenience wrapper to define a coherence detector between two
 levels using `AbstractLevel` objects.
@@ -74,7 +74,7 @@ const MotionDetectorSpec = Dynamiq.MotionDetectorSpec
 
 
 """
-    add_detector!(system::System, detector_spec::DetectorSpec)
+    add_detector!(system::System, detector_spec::DetectorSpec) -> System
 
 Register an observable detector to record during simulation.
 

@@ -26,7 +26,7 @@ Apply laser coupling for a fixed duration or with a shaped amplitude profile.
 - `couplings::Vector{Switchable}` – list of `Switchable` objects (e.g. `GlobalCoupling{NLevelAtom}`) to be modulated; a beam of the `System` (experimental, may change in 0.2.3) is left off afterwards.
 - `duration::Float64` – pulse duration in seconds. The compiled pulse will span exactly this duration.
 - `ampl::ComplexF64` – overall coupling strength (relative to the default). Can be complex. It scales the entire amplitude shape.
-- `amplitudes::Vector{ComplexF64}` – vector of complex amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
+- `amplitudes::Vector{ComplexF64}` – vector of complex amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape spans `duration` and is read between its samples according to `interp`.
 - `interp::Symbol` – how the envelope is read between its samples: `:cubic` (default, Catmull-Rom, 4th order), `:linear` (2nd order), or `:constant` (each sample held for its fraction of `duration` — a physical staircase, correct for AWG-defined waveforms). `:lagrange` and `:piecewise_constant` are accepted as aliases for `:cubic` and `:constant`.
 """
 struct Pulse <: AbstractInstruction
@@ -40,7 +40,8 @@ struct Pulse <: AbstractInstruction
 end
 
 """
-    Pulse(couplings::Vector{<:Switchable}, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic)
+    Pulse(couplings::AbstractVector, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic,
+          dt=nothing, downsample=nothing)
 
 Construct a `Pulse` acting on multiple couplings simultaneously, all with the same duration and relative amplitude `ampl`.
 
@@ -48,7 +49,7 @@ Construct a `Pulse` acting on multiple couplings simultaneously, all with the sa
 - `couplings`: list of `Switchable` objects to be modulated.
 - `duration`: pulse duration (seconds). The compiled pulse will span exactly this duration.
 - `ampl`: overall coupling strength (relative to default). Scales the entire amplitude shape.
-- `amplitudes`: optional vector of amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape is resampled onto the simulation time grid using the method selected by `interp`.
+- `amplitudes`: optional vector of amplitudes defining the pulse shape. If empty, the pulse has constant amplitude `ampl` over `duration`. If non‑empty, the shape spans `duration` and is read between its samples according to `interp`.
 - `interp`: how the envelope is read between samples — `:cubic` (default), `:linear` or `:constant`.
 """
 function Pulse(couplings::AbstractVector, duration::Real; ampl=1.0, amplitudes=ComplexF64[], dt=nothing, downsample=nothing, interp=:cubic)
@@ -56,7 +57,8 @@ function Pulse(couplings::AbstractVector, duration::Real; ampl=1.0, amplitudes=C
 end
 
 """
-    Pulse(coupling::Switchable, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic)
+    Pulse(coupling::Switchable, duration; ampl=1.0, amplitudes=ComplexF64[], interp=:cubic,
+          dt=nothing, downsample=nothing)
 
 Convenience constructor for a single‑coupling pulse. Equivalent to `Pulse([coupling], duration; ampl, amplitudes, interp)`.
 """

@@ -148,9 +148,10 @@ Represents a specific fine-structure level with quantum numbers J, mJ, and Land�
 - `g_J::Union{Float64, Nothing}`: Landé g-factor, or `nothing` for the species' value
   of the level's term (see [`zeeman_g`](@ref))
 - `label::String`: Human-readable label (e.g., "nS₁/₂")
+- `term::String`: Spectroscopic term naming the species data (`""` if none)
 
 # Constructor
-    FineLevel(J, mJ; g_J=nothing, label="")
+    FineLevel(J, mJ; g_J=nothing, label="", term=nothing)
     FineLevel(J, mJ, g_J, label)
 """
 struct FineLevel <: AbstractLevel
@@ -180,9 +181,10 @@ Represents a specific hyperfine level with quantum numbers F, mF and Landé g-fa
 - `g_F::Union{Float64, Nothing}`: Landé g-factor, or `nothing` for the species' value
   from the Landé formula (see [`zeeman_g`](@ref))
 - `label::String`: Human-readable label (e.g., "³P₀")
+- `term::String`: Spectroscopic term naming the species data (`""` if none)
 
 # Constructor
-    HyperfineLevel(F, J, mF; g_F=nothing, label="")
+    HyperfineLevel(F, J, mF; g_F=nothing, label="", term=nothing)
     HyperfineLevel(F, J, mF, g_F, label)
 """
 struct HyperfineLevel <: AbstractLevel
@@ -206,6 +208,11 @@ Represents a generic atomic level without hyperfine structure (e.g., leak states
 
 # Fields
 - `label::String`: Human-readable label
+- `term::String`: Spectroscopic term naming the species data (the label unless given)
+
+# Constructor
+    Level(label; term=nothing)
+    Level(; label="", term=nothing)
 """
 struct Level <: AbstractLevel
     label::String
@@ -454,10 +461,10 @@ Base.length(m::AbstractManifold) = length(m.levels)
 
 Access specific magnetic sublevel by mF quantum number.
 """
-Base.getindex(m::HyperfineManifold, mF::Rational{Int}) = m.levels[findfirst(l -> l.mF == mF, m.levels)] #rational m
-Base.getindex(m::HyperfineManifold, mF::Integer) = getindex(m, Rational{Int}(mF)) #integer m
-Base.getindex(f::FineManifold, mJ::Rational{Int}) = f.levels[findfirst(l -> l.mJ == mJ, f.levels)]
-Base.getindex(f::FineManifold, mJ::Integer) = getindex(f, Rational{Int}(mJ))
+Base.getindex(m::HyperfineManifold, mF::Real) =
+    m.levels[@something findfirst(l -> l.mF == mF, m.levels) throw(KeyError(mF))]
+Base.getindex(f::FineManifold, mJ::Real) =
+    f.levels[@something findfirst(l -> l.mJ == mJ, f.levels) throw(KeyError(mJ))]
 
 """Iterator interface for manifolds (allows `for level in manifold`)"""
 Base.iterate(m::AbstractManifold, state=1) = state > length(m.levels) ? nothing : (m.levels[state], state + 1)

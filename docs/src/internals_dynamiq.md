@@ -41,7 +41,8 @@ Public = false
 ## Geometry
 ```@autodocs
 Modules = [AtomTwin.Dynamiq]
-Pages = ["Dynamiq/geometry/gaussianbeam.jl", "Dynamiq/geometry/planarbeam.jl"]
+Pages = ["Dynamiq/geometry/gaussianbeam.jl", "Dynamiq/geometry/planarbeam.jl",
+         "Dynamiq/geometry/supergaussianbeam.jl"]
 Public = false
 ```
 

@@ -138,7 +138,7 @@ mutable struct PlanarCoupling{A} <: AbstractField
 end
 
 """
-    update!(drive::PlanarCoupling, step)
+    update!(drive::PlanarCoupling, t)
 
 Update the complex amplitude of a planar coupling using the current atomic
 position and beam wavevector. This is typically called by the time integrator.
@@ -181,7 +181,7 @@ GlobalCoupling(b, atom, transition, rate::Float64) =
     GlobalCoupling(b, atom, transition, Complex(rate))
 
 """
-    update!(d::GlobalCoupling, step)
+    update!(d::GlobalCoupling, t)
 
 No-op update for global couplings. The coefficient is assumed to be
 handled externally or remain constant in time.
@@ -191,7 +191,8 @@ update!(d::GlobalCoupling, ::Real) = nothing
 """
     GaussianCoupling
 
-Coupling with spatially-varying Rabi rate for a `GaussianBeam` or `GeneralGaussianBeam`.
+Coupling with spatially-varying Rabi rate for a `GaussianBeam`, `GeneralGaussianBeam`
+or `SuperGaussianBeam`.
 
 At build time, Ω₀ (peak Rabi frequency at the atom's position) and E₀ = `efield_scalar(beam, atom.x)`
 are computed once. Each solver timestep `update!` recomputes only the scalar field envelope
@@ -227,7 +228,7 @@ function GaussianCoupling(b::Basis, atom, transition::Pair{Int,Int},
 end
 
 """
-    update!(f::GaussianCoupling, step)
+    update!(f::GaussianCoupling, t)
 
 Compute `_coeff[] = _amplitude[] × efield_scalar(beam, x) / E₀`.
 
@@ -266,7 +267,7 @@ mutable struct BlockadeCoupling{A} <: AbstractField
 end
 
 """
-    update!(d::BlockadeCoupling, step)
+    update!(d::BlockadeCoupling, t)
 
 No-op update for blockade couplings. The blockade effect is encoded in
 the static operator `H`.
@@ -294,7 +295,7 @@ struct Detuning{A} <: AbstractField
 end
 
 """
-    update!(::Detuning, step)
+    update!(::Detuning, t)
 
 No-op update for static detuning terms. The coefficient remains fixed.
 """
@@ -329,7 +330,7 @@ mutable struct Hamiltonian <: AbstractField
 end
 
 """
-    update!(::Hamiltonian, step)
+    update!(::Hamiltonian, t)
 
 No-op update: the operator is static and its coefficient is handled by the
 instruction layer (constant `1` unless pulsed).
@@ -470,7 +471,7 @@ function set_alpha!(f::StarkShiftACTensor, α::Vector{ComplexF64})
 end
 
 """
-    update!(f::StarkShiftAC, step)
+    update!(f::StarkShiftAC, t)
 
 Update the AC Stark shift coefficient from the instantaneous beam
 intensity at the atomic position: the term is `_peak_shift × I(x)/I₀`, the level's
@@ -512,13 +513,12 @@ mutable struct Interaction{A} <: AbstractField
 end
 
 """
-    update!(d::Interaction, step)
+    update!(d::Interaction, t)
 
 No-op update for static pairwise interactions. The operator is fixed
 and its coefficient is assumed constant unless modified externally.
 """
-function update!(d::Interaction{A}, ::Real) where A
-end
+update!(d::Interaction, ::Real) = nothing
 
 """
     VdWInteraction(b, atoms, transition1, transition2, C6; V_cap=Inf)

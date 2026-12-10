@@ -112,7 +112,7 @@ the two-level light-shift form reproduces the multi-level scalar polarizability.
 
     Γ_eff = (1/3π) ·  ω₀³ |(J‖d‖J′)|² / ((2Je+1) ε₀ c³ ħ)         [rad/s]
 
-`dipole_ea0` is assumed to be in the Wigner-3j convention (see @ref PolarizabilityModel)   
+`dipole_ea0` is assumed to be in the Wigner-3j convention (see [`PolarizabilityModel`](@ref)).
 `Je` is the excited-state total angular momentum.
 """
 function _dipole_to_gamma_MHz(freq_THz::Real, dipole_ea0::Real, Je::Real)
@@ -126,12 +126,12 @@ end
 # (freq_THz, gamma_MHz, J, J_f, source) form.
 #
 #   * `dipole_ea0` is converted by `_dipole_to_gamma_MHz` according 
-#   to the convention the dipole value is given in (see @ref PolarizabilityModel)
+#   to the convention the dipole value is given in (see `PolarizabilityModel`)
 #
 # Hence declaring `J` on a dipole-specified model is safe: it documents the state
 # and feeds the tensor part, without disturbing the scalar sum.
 function _normalize_transition(t, J_model::Rational{Int})
-    freq  = haskey(t, :freq_THz) ? t.freq_THz : 1.0   # only the sign is used
+    freq  = t.freq_THz   # only the sign is used here
     J     = haskey(t, :J)   ? Rational{Int}(t.J)   : J_model
     J_f   = haskey(t, :J_f) ? Rational{Int}(t.J_f) : throw(ArgumentError("PolarizabilityModel transition must specify `J_f`"))
     src   = haskey(t, :source) ? Symbol(t.source) : :measured
@@ -162,12 +162,11 @@ function _normalize_transition(t, J_model::Rational{Int})
 end
 
 """
-    PolarizabilityModel(state, transitions; J = 0, offset_Hz_per_Wm2 = 0.0,
+    PolarizabilityModel(state, transitions; J, offset_Hz_per_Wm2 = 0.0,
                         tensor_offset_Hz_per_Wm2 = 0.0, reference = "")
 
-Build a model for `state` from a list of `transitions`. `J` is the total electronic
-angular momentum of `state` itself; it is the default for each line's own `J`, and
-leaving it at `0` reproduces the pre-existing `J=0 → J'=1` behaviour exactly.
+Build a model for `state` from a list of `transitions`. `J` (required) is the total
+electronic angular momentum of `state` itself; it is the default for each line's own `J`.
 
 The two offsets add wavelength-independent scalar and tensor light-shift
 coefficients (Hz per W/m², the sign of the light shift: negative attracts). The
@@ -537,7 +536,7 @@ end
 # ======================================================================
 
 """
-    polarizability_si(model::PolarizabilityModel, λ_nm::Real) -> Float64
+    polarizability_si(model::PolarizabilityModel, λ_nm::Real; F = nothing, mF = 0, I = 0, ε_z = 1) -> Float64
 
 Dynamic electric polarizability α in SI units (C·m²·V⁻¹) for the given
 model and wavelength. This polarizability relates to the physical shift in 
@@ -586,10 +585,11 @@ function polarizability_si(model::PolarizabilityModel, λ_nm::Real;
 end
 
 """
-    polarizability_au(model::PolarizabilityModel, λ_nm::Real) -> Float64
+    polarizability_au(model::PolarizabilityModel, λ_nm::Real; F = nothing, mF = 0, I = 0, ε_z = 1) -> Float64
 
 Dynamic electric polarizability α in atomic units (a₀³) for the given
-model and wavelength.
+model and wavelength. The keywords add the tensor light shift, as in
+[`polarizability_si`](@ref).
 
 # Definition
 Converts from SI units via
@@ -623,20 +623,8 @@ Uses the relation
 - `model`: Polarizability model for a single atomic state.
 - `λ_nm`: Laser wavelength in nanometres.
 
-# Keyword arguments (tensor light shift)
-Supplying `F` adds the **tensor** contribution for the sublevel `|F, mF⟩`:
-
-- `F`: hyperfine quantum number. Omit (the default) for the scalar shift alone.
-- `mF`: magnetic sublevel, `-F ≤ mF ≤ F`.
-- `I`: nuclear spin; `0` for a zero-spin isotope, where `F = J`.
-- `ε_z`: projection of the (linear) polarisation unit vector on the quantisation
-  axis, i.e. `cos θ`. `1` means polarisation along the axis.
-
-The tensor term vanishes identically for `J ≤ 1/2` or `F ≤ 1/2`, so passing `F`
-for a `¹S₀` or `³P₀` state is harmless and returns the scalar result.
-
-Valid only for linear polarisation: the vector (rank-1) term, which would enter
-for elliptical light, is not included.
+The keywords `F`, `mF`, `I`, `ε_z` add the tensor light shift, as in
+[`polarizability_si`](@ref).
 """
 function light_shift_coeff_Hz_per_Wcm2(model::PolarizabilityModel, λ_nm::Real;
                                        F  = nothing,
@@ -660,7 +648,7 @@ given state model and wavelength.
 # Definition
 For a beam intensity `I` in W/cm², the off-resonant scattering rate is
 
-    Γ_sc = scattering_rate_per_Wcm2(model, λ_nm) * I        # rad/s? NO — 1/s
+    Γ_sc = scattering_rate_per_Wcm2(model, λ_nm) * I        # 1/s
 
 `Γ_sc` is a real photon-scattering *rate* in s⁻¹ (events per second), not an
 angular frequency. It is computed from the same transition data used for the
@@ -693,26 +681,23 @@ Container for plotting polarizability curves with an optional inset zoom.
 - `λ_inset`: Wavelength range for inset zoom in nm (default: `550.5:0.1:556.2`).
 - `ylim_main`: y-axis limits for main plot (default: `(-30, 10)`).
 - `ylim_inset`: y-axis limits for inset (default: `(-8, 3.5)`).
+- `inset_position`: inset placement `(x, y, w, h)` in axis fractions (default: `(0.69, 0.02, 0.28, 0.30)`).
 - `unit::Symbol`: Plot unit, either `:Hz_per_Wcm2` (default) or `:au`.
 
 # Usage
 
+```julia
 using Plots
-## Default plot with inset
-
-curve = PolarizabilityCurve([model_1S0, model_3P0])
+curve = PolarizabilityCurve([model_1S0, model_3P0])      # default plot with inset
 plot(curve)
-## Custom ranges
 
-curve = PolarizabilityCurve([model_1S0, model_3P0],
-λ_main = 400:0.2:900,
-λ_inset = 555:0.05:556,
-ylim_inset = (-5, 2))
+curve = PolarizabilityCurve([model_1S0, model_3P0];      # custom ranges
+                            λ_main = 400:0.2:900, λ_inset = 555:0.05:556,
+                            ylim_inset = (-5, 2))
 plot(curve)
-No inset (set λ_inset = nothing)
 
-curve = PolarizabilityCurve([model_1S0, model_3P0], λ_inset = nothing)
-plot(curve)
+plot(PolarizabilityCurve([model_1S0, model_3P0]; λ_inset = nothing))   # no inset
+```
 """
 struct PolarizabilityCurve
     models::Vector{PolarizabilityModel}
@@ -807,6 +792,7 @@ function print_polarizability_model(model::PolarizabilityModel; io::IO = stdout)
     return nothing
 end
 
-function Base.show(io::IO, model::PolarizabilityModel)
+Base.show(io::IO, model::PolarizabilityModel) =
+    print(io, "PolarizabilityModel(", repr(model.state), ", ", length(model.transitions), " lines)")
+Base.show(io::IO, ::MIME"text/plain", model::PolarizabilityModel) =
     print_polarizability_model(model; io = io)
-end

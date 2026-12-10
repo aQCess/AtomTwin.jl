@@ -244,9 +244,9 @@ function getqstate(sys::System)
 end
 
 """
-    getmatrix(field::<:AbstractField)
+    getmatrix(field::AbstractField) -> Union{Matrix, Nothing}
 
-Return the operator matrix for a field
+Return the operator matrix of a field (its `H`), or `nothing` for a field without one.
 """
 function getmatrix(field::F) where F<:Dynamiq.AbstractField
     if hasproperty(field, :H)
@@ -323,7 +323,9 @@ function gethamiltonian(sys::System)
 end
 
 """
-    getbasis(sys:System)
+    getbasis(sys::System) -> Vector{Vector{String}}
+
+The level labels of each basis element, one per atom.
 """
 function getbasis(sys::System)
     [[sys.basis.atoms[i].levels[j].label for (i,j) in enumerate(b)] for b in sys.basis.elements]

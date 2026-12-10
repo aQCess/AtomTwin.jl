@@ -652,7 +652,8 @@ function _tensor_mixing_index!(inner::NLevelAtom, basis)
 end
 
 """
-    initialize!(atom::AtomWrapper, inner::NLevelAtom; rng=Random.default_rng(), beams=AbstractBeam[])
+    initialize!(atom::AtomWrapper, inner::NLevelAtom; rng=Random.default_rng(), beams=AbstractBeam[],
+                param_values=Dict(), q_axis=[0,0,1], tensor_pairs=:keep)
 
 Initialize an atom's position, velocity, and species-specific data based on its configuration.
 
@@ -663,13 +664,16 @@ Initialize an atom's position, velocity, and species-specific data based on its 
 # Keyword Arguments
 - `rng::AbstractRNG`: Random number generator for stochastic sampling (default: `Random.default_rng()`)
 - `beams::Vector{AbstractBeam}`: Beams for computing wavelength-dependent polarizabilities
+- `param_values`: Parameter values for parametric `x_init`/`v_init`
+- `q_axis`: Quantization axis for the tensor light shifts
+- `tensor_pairs`: Which sublevel pairs the tensor light shift mixes (see `_init_species_data!`)
 
 # Behavior
 1. **Position initialization**: If `atom.x_init` is set:
-   - If `PositionSampler`: draws random position from configured distribution
+   - If `GaussianPosition`: draws random position from configured distribution
    - If `Vector`: sets position to fixed value
 2. **Velocity initialization**: If `atom.v_init` is set:
-   - If `VelocitySampler`: draws random velocity (e.g., Maxwell-Boltzmann distribution)
+   - If `MaxwellBoltzmann`: draws random velocity from the thermal distribution
    - If `Vector`: sets velocity to fixed value
 3. **Polarizability initialization**: For species with polarizability models, computes
    α values for all beam wavelengths and stores in `inner.alpha`
@@ -682,7 +686,7 @@ Initialize an atom's position, velocity, and species-specific data based on its 
 # Initialize with thermal velocity distribution
 atom = Ytterbium171Atom(
     levels = [g, e],
-    v_init = maxwellboltzmann(T=1e-6)  # 1 μK
+    v_init = MaxwellBoltzmann(1e-6)  # 1 μK
 )
 inner = NLevelAtom(2)
 initialize!(atom, inner; beams=[tweezer_beam])
@@ -693,6 +697,7 @@ atom = Atom(
     x_init = [0.0, 0.0, 5e-6]  # 5 μm above origin
 )
 initialize!(atom, inner)
+```
 """
 function initialize!(a::AtomWrapper, inner::NLevelAtom;
                      rng          = Random.default_rng(),
@@ -741,12 +746,12 @@ function initialize!(a::AtomWrapper, inner::NLevelAtom;
 end
 
 """
-    initalize!(atom::AbstractAtom)
+    initialize!(atom::AbstractAtom; kwargs...)
 
 Convenience wrapper that initializes an AbstractAtom in place using its inner NLevelAtom.
 
-This forwards to initialize!(::AtomWrapper, ::NLevelAtom), passing atom.inner
-and the supplied beams and rng.
+This forwards to `initialize!(::AtomWrapper, ::NLevelAtom)`, passing `atom.inner`
+and the keywords.
 """
 function initialize!(atom::AbstractAtom; kwargs...)
     initialize!(atom, atom.inner; kwargs...)
@@ -783,11 +788,9 @@ function atom_summary(a::AtomWrapper)
     ty = string(getspecies(a), "Atom")
 
     labels = String[]
-    if hasfield(typeof(a), :levels)
-        for lev in getfield(a, :levels)
-            if hasfield(typeof(lev), :label)
-                push!(labels, String(getfield(lev, :label)))
-            end
+    for lev in a.levels
+        if hasfield(typeof(lev), :label)
+            push!(labels, String(getfield(lev, :label)))
         end
     end
 

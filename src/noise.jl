@@ -199,7 +199,6 @@ Each sinusoidal term represents a conjugate ±frequency pair of the underlying r
 Returns `exp.(1im * phase_noise)`, which can be multiplied into a base
 amplitude profile to obtain a noisy complex envelope.
 """
-
 function generate_noise(tspan, global_offset, nf::NoisyField{A, T, LaserPhaseNoiseModel}) where {A,T}
     vals = Vector{ComplexF64}(undef, length(tspan))
     update_noise!(vals, tspan, global_offset, nf)

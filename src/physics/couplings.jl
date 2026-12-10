@@ -527,9 +527,8 @@ before this value is evaluated (insertion-order guarantee in `sys.nodes`).
 Atom position is read from `atom.inner.x`, which is updated in-place by
 `initialize!` before coupling nodes are compiled.
 
-Future derived-value types (e.g. `BeamACStarkShift` for light-shift detunings)
-follow the same pattern: store physics inputs, implement `_resolve_node_default`
-and `_resolve_node_value`.
+Other derived-value types follow the same pattern: store physics inputs, implement
+`_resolve_node_default` and `_resolve_node_value`.
 """
 struct BeamRabiFrequency
     beam_node::BeamNode
@@ -779,7 +778,7 @@ function add_coupling!(
 )
     g, e = level
     Ω = compute_coupling_strength(g, e, atom, Ω_π, Ω_σ⁺, Ω_σ⁻)
-    abs(Ω) < tol && return GlobalCoupling[]
+    Ω isa Number && abs(Ω) < tol && return GlobalCoupling[]
     coupling = _add_coupling!(system, atom, g=>e, Ω; beam=beam, noise=noise, active=active)
     return isnothing(coupling) ? GlobalCoupling[] : GlobalCoupling[coupling]
 end
