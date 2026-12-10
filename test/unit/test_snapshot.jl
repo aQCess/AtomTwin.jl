@@ -122,6 +122,23 @@ end
     @test shared(job, AtomTwin._snapshot(job)) == shared(job, deepcopy(job))
 end
 
+# The generated method copies AtomTwin's own types; this one has each case of a
+# mutable struct it must handle: a `const` field, an undefined field, a cycle.
+@eval AtomTwin mutable struct _SnapshotProbe
+    const a::Vector{Float64}
+    b::Any
+    c::Vector{Int}
+    _SnapshotProbe(a) = new(a)
+end
+
+@testset "_snapshot of a mutable struct: const field, undefined field, cycle" begin
+    x = AtomTwin._SnapshotProbe([1.0, 2.0]); x.b = x
+    y = AtomTwin._snapshot(x)
+    @test y !== x && y.b === y
+    @test y.a == x.a && y.a !== x.a
+    @test !isdefined(y, :c)
+end
+
 @testset "_snapshot shares immutable values and copies the rest" begin
     S = AtomTwin._snapshot
     l = Level("g"); p = Parameter(:x, 1.0)
