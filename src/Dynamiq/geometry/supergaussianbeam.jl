@@ -64,7 +64,7 @@ end
 
 \\(\\int_0^\\infty 2\\pi s\\, e^{-2 s^p}\\, ds = 2\\pi\\,\\Gamma(2/p) / (p\\, 2^{2/p})\\), the
 effective area of a unit-radius super-Gaussian of order `p` (π/2 for `p = 2`), by
-Simpson quadrature on [0, 4] (the integrand is below e⁻³² beyond).
+Simpson quadrature on `[0, 4]` (the integrand is below e⁻³² beyond).
 """
 function supergaussian_area(p::Real)
     n = 40_000; h = 4.0 / n

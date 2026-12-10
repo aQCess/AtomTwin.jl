@@ -250,7 +250,6 @@ for the same 3D Gaussian model used in `Efield`.
 
 # `(efield_scalar(b, r), dEdr(b, r))` in one pass: `force` needs both, and they
 # share the cutoff test, the envelope and the phase.
-@inline _efield_dEdr(b::AbstractBeam, r::Vector{Float64}) = (efield_scalar(b, r), dEdr(b, r))
 @inline function _efield_dEdr(b::GaussianBeam, r::Vector{Float64})
     dx = r[1] - b.r0[1]
     dy = r[2] - b.r0[2]
