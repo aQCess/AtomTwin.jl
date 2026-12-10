@@ -174,18 +174,16 @@ function get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan::Vector{Float64})
 
     freqs = exp.(range(log(f_min), log(f_max), length=n_freqs))
 
-    # The model's parameters are the one-sided PSD (Day et al., npj QI 8, 72 (2022)
-    # convention): no doubling.
-    function laser_psd_direct(f)
-        servobump_freq = noise.bump_ampl * exp(-((f - noise.bump_center)^2) / (2 * noise.bump_width^2)) +
-                         noise.bump_ampl * exp(-((f + noise.bump_center)^2) / (2 * noise.bump_width^2))
-        powerlaw_freq = noise.powerlaw_ampl * (f + 1e-10)^noise.powerlaw_exp
-        return servobump_freq + powerlaw_freq
-    end
+    return freqs, [_laser_psd(noise, f) for f in freqs]
+end
 
-    psd_values = [laser_psd_direct(f) for f in freqs]
-
-    return freqs, psd_values
+# The model's one-sided frequency-noise PSD at `f` (Hz²/Hz). Its parameters are the
+# one-sided PSD (Day et al., npj QI 8, 72 (2022) convention): no doubling.
+function _laser_psd(noise::LaserPhaseNoiseModel, f)
+    servobump_freq = noise.bump_ampl * exp(-((f - noise.bump_center)^2) / (2 * noise.bump_width^2)) +
+                     noise.bump_ampl * exp(-((f + noise.bump_center)^2) / (2 * noise.bump_width^2))
+    powerlaw_freq = noise.powerlaw_ampl * (f + 1e-10)^noise.powerlaw_exp
+    return servobump_freq + powerlaw_freq
 end
 
 """
@@ -319,14 +317,8 @@ Arguments:
 Returns:
 
 - A single PSD value if `freqs` is a scalar, or a vector of PSD values
-  matching `freqs` otherwise.
-
-Internally this:
-
-- Constructs a time span consistent with the requested frequency range.
-- Uses [`get_noise_spectrum`](@ref) to evaluate the canonical frequency-noise
-  PSD on a grid.
-- Interpolates the result to the requested frequencies.
+  matching `freqs` otherwise: the model's PSD, as [`get_noise_spectrum`](@ref)
+  samples it for the synthesis.
 
 Example:
 ```@example
@@ -335,22 +327,8 @@ f = 10 .^ range(2, 7; length = 500) # 100 Hz to 10 MHz
 Sν = laser_freq_psd(f, noise) # frequency noise PSD in Hz^2/Hz
 ```
 """
-function laser_freq_psd(freqs, noise_model::AbstractNoiseModel)
-
-    # Estimate tspan from frequency range
-    dt = 1 / (2 * maximum(freqs))  # From Nyquist: f_max = 1/(2*dt)
-    tmax = 1 / minimum(freqs)      # From fundamental: f_min = 1/T
-    tspan = collect(range(dt,tmax; step=dt))
-
-    # Get the canonical spectrum
-    actual_freqs, actual_psd = get_noise_spectrum(noise_model, tspan)
-    
-    # Interpolate to requested frequencies
-    query_array = freqs isa Number ? [freqs] : freqs
-    result = [interp_linear(actual_freqs, actual_psd, qf) for qf in query_array]
-    
-    return freqs isa Number ? result[1] : result
-end
+laser_freq_psd(freqs, noise_model::AbstractNoiseModel) =
+    freqs isa Number ? _laser_psd(noise_model, freqs) : [_laser_psd(noise_model, f) for f in freqs]
 
 """
     laser_phase_psd(freqs, noise::AbstractNoiseModel) -> psd_phase
@@ -382,17 +360,6 @@ Sφ = laser_phase_psd(f, noise) # phase noise PSD in rad^2/Hz
 function laser_phase_psd(freqs, noise)
     Sν = laser_freq_psd(freqs, noise)
     return Sν ./ (freqs .^ 2)
-end
-
-# Simple linear interpolation helper
-function interp_linear(x_vals, y_vals, x_query)
-    if x_query <= x_vals[1]; return y_vals[1]; end
-    if x_query >= x_vals[end]; return y_vals[end]; end
-    
-    idx = searchsortedfirst(x_vals, x_query)
-    x1, x2 = x_vals[idx-1], x_vals[idx]
-    y1, y2 = y_vals[idx-1], y_vals[idx]
-    return y1 + (y2 - y1) * (x_query - x1) / (x2 - x1)
 end
 
 #=============================================================================

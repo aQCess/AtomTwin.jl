@@ -1556,6 +1556,8 @@ end
     f = exp.(range(log(1e4), log(1e8); length = 20000))
     @test v2 ≈ sum(AtomTwin.laser_phase_psd(f, nf2.noise) .* f .* log(f[2] / f[1])) rtol = 0.15
     @test AtomTwin.laser_phase_psd(fg, nf2.noise) ≈ hg / fg^2        # S_φ = S_ν/f²
+    fs, S = AtomTwin.get_noise_spectrum(nf2.noise, tspan2)            # the synthesis' PSD
+    @test AtomTwin.laser_freq_psd(fs, nf2.noise) == S
 end
 
 @testset "laser phase noise damps a Rabi oscillation at π² S_ν(Ω/2π)/2" begin
