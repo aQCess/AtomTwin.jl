@@ -743,14 +743,14 @@ The workspace is allocated here and reached only through the returned plan, so
 each task owns its own. Amortised over thousands of steps that is free: ~1 us
 becomes ~0.3 ns/call.
 """
-# The half-width is at least the anti-Hermitian radius. `Emax - Emin` measures
-# only the real spread, so an MCWF effective Hamiltonian with a constant
-# Hermitian part -- free decay, nothing else -- had width 0, and the degenerate
-# plan, a global phase, dropped the decay entirely. With the floor the expansion
-# variable stays within |Im| ≤ 1, where it is validated (`propagator_theta`);
-# a Hermitian step, or one already inside that range, is unchanged.
 function plan_step(::Chebyshev, ψ::Vector{ComplexF64}, dt::Float64, spec::SpectralSpec;
                    tol::Float64 = 1e-12)
+    # The half-width is at least the anti-Hermitian radius. `Emax - Emin` measures
+    # only the real spread, so an MCWF effective Hamiltonian with a constant
+    # Hermitian part -- free decay, nothing else -- had width 0, and the degenerate
+    # plan, a global phase, dropped the decay entirely. With the floor the expansion
+    # variable stays within |Im| ≤ 1, where it is validated (`propagator_theta`);
+    # a Hermitian step, or one already inside that range, is unchanged.
     hw = max((spec.Emax - spec.Emin) / 2, spec.Iradius)
     Ē  = (spec.Emax + spec.Emin) / 2
     ChebyshevPlan(dt, Ē - hw, Ē + hw, tol, ChebyshevWorkspace(length(ψ)))
