@@ -44,9 +44,9 @@ end
 Main constructor for a `System` from atoms and optional beams, basis,
 and detector specifications.
 
-If `basis` is not supplied it is constructed as `Basis(atoms; maxoccupations=...)`,
-where `maxoccupations` is a list of `(level, occ)` pairs specifying
-maximum local occupations per atomic level.
+If `basis` is not supplied it is the product basis of the atoms' levels, keeping
+for each `(level, occ)` pair in `maxoccupations` only the states with at most `occ`
+atoms in `level`.
 
 `initial_state` specifies the desired per-atom starting levels or
 superpositions; it is later converted to a full many-body state.
@@ -65,17 +65,15 @@ function System(atoms::Vector{<:AbstractAtom};
 
     @assert !isempty(atoms) "System requires at least one atom"
 
-    # Convert maxoccupations from (Level, Int) to (Int, Int) per atom
-    maxocc_tuples = Tuple[]
-    for atom in atoms
-        for (lvl, occ) in maxoccupations
-            idx = get(atom.level_indices, lvl, nothing)
-            idx === nothing && error("Level $lvl not found in atom.")
-            push!(maxocc_tuples, (idx, occ))
-        end
+    # `maxoccupations` counts atoms in a level, which each atom may list at its own index.
+    elements = vec(collect(Iterators.product([1:a.n for a in atoms]...)))
+    for (lvl, occ) in maxoccupations
+        idx = [get(a.level_indices, lvl, nothing) for a in atoms]
+        any(isnothing, idx) && error("Level $lvl not found in atom.")
+        filter!(el -> count(el .== idx) <= occ, elements)
     end
 
-    basis_val = isnothing(basis) ? Basis(atoms; maxoccupations=maxocc_tuples) : basis
+    basis_val = isnothing(basis) ? Basis(atoms, elements) : basis
     state_ref = Ref{Union{Nothing, Array{ComplexF64}}}(nothing)
 
     return System(atoms, beams, initial_state, state_ref, basis_val, AbstractNode[], detector_specs)

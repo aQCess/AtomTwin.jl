@@ -394,6 +394,9 @@ end
     end
     M2 = applied(2 * H, cis(0.3)); @test M2 ≈ M2'
     @test applied(2 * H, cis(0.3)) ≈ 2 * applied(H, cis(0.3))
+    g, e, r = Level("g"), Level("e"), Level("r")          # `maxoccupations` counts by level
+    s = System([Atom(; levels = [g, e, r]), Atom(; levels = [r, g])]; maxoccupations = [(r, 1)])
+    @test s.basis.dim == 5 && ["r", "r"] ∉ getbasis(s)
 end
 
 @testset "an instant retune moves the atom in a quantum run, at second order" begin
