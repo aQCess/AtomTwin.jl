@@ -1558,6 +1558,9 @@ end
     @test AtomTwin.laser_phase_psd(fg, nf2.noise) ≈ hg / fg^2        # S_φ = S_ν/f²
     fs, S = AtomTwin.get_noise_spectrum(nf2.noise, tspan2)            # the synthesis' PSD
     @test AtomTwin.laser_freq_psd(fs, nf2.noise) == S
+    nf3 = AtomTwin.NoisyField(nf2.coupling, nf2.noise; n_freqs = 7)  # the field's n_freqs is used
+    Random.seed!(nf3.rng, 12); Random.seed!(nf2.rng, 12)
+    @test AtomTwin.generate_noise(tspan2, 0.0, nf3) != AtomTwin.generate_noise(tspan2, 0.0, nf2)
 end
 
 @testset "laser phase noise damps a Rabi oscillation at π² S_ν(Ω/2π)/2" begin

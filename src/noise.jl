@@ -79,9 +79,10 @@ Fields:
 
 - `coupling::T`: Original coupling/field object.
 - `noise::N`: Noise model and parameters.
-- `global_time_ref::Ref{Float64}`: Reference to the global simulation time,
-  used to maintain temporal continuity across segments.
-- `n_freqs::Int`: Number of frequency components used in the noise synthesis.
+- `global_time_ref::Ref{Float64}`: Time offset of the synthesis (0; read only by the
+  deprecated `AmplitudeModifier(::NoisyField, …)`).
+- `n_freqs::Int`: Number of frequency components used in the noise synthesis (default:
+  the model's).
 - `rng::AbstractRNG`: Random-number generator used to draw noise phases.
 """
 mutable struct NoisyField{A, T, N} <: Dynamiq.AbstractField
@@ -146,7 +147,7 @@ NOISE GENERATION - Multiple Dispatch on Noise Type
 std(x) = sqrt(sum((xi - sum(x)/length(x))^2 for xi in x) / (length(x) - 1))
 
 """
-    get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan) -> (freqs, psd_values)
+    get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan; n_freqs = noise.n_freqs) -> (freqs, psd_values)
 
 Compute the one-sided laser frequency-noise power spectral density `psd_values`
 (units: Hz²/Hz) at a set of logarithmically spaced frequencies `freqs` (Hz),
@@ -160,8 +161,8 @@ given a [`LaserPhaseNoiseModel`](@ref) and a time span `tspan`.
 Returns a tuple `(freqs, psd_values)`, which can be used for phase-noise
 synthesis or for plotting.
 """
-function get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan::Vector{Float64})
-    n_freqs = noise.n_freqs
+function get_noise_spectrum(noise::LaserPhaseNoiseModel, tspan::Vector{Float64};
+                            n_freqs::Integer = noise.n_freqs)
     dt = tspan[2] - tspan[1]
     total_duration = tspan[end] - tspan[1]
 
@@ -211,7 +212,7 @@ end
 
 function update_noise!(vals::Vector{ComplexF64}, tspan, global_offset, nf::NoisyField{A, T, LaserPhaseNoiseModel}) where {A,T}
     # Compute spectrum (fast, no caching needed)
-    freqs, psd_vals = get_noise_spectrum(nf.noise, tspan)
+    freqs, psd_vals = get_noise_spectrum(nf.noise, tspan; n_freqs = nf.n_freqs)
     dlogf = log(freqs[2] / freqs[1])
     
     n_t = length(tspan)
@@ -269,34 +270,6 @@ function Dynamiq.AmplitudeModifier(nf::NoisyField, amplitude::Vector{<:Number},
                  "noise of a `Pulse` on a noisy coupling.", :AmplitudeModifier)
     noisy_amplitude = amplitude .* generate_noise(tspan, nf.global_time_ref[], nf)
     return AmplitudeModifier(nf, noisy_amplitude, duration; interp = :linear)
-end
-
-#=============================================================================
-UTILITY FUNCTIONS
-=============================================================================#
-
-"""
-    update_noisy_field_time_refs!(obj, global_time_ref, base_resolve_target=identity) -> obj
-
-Update time references in [`NoisyField`](@ref) objects so that their noise
-generation uses a shared `global_time_ref`.
-
-- If `obj` is a `NoisyField`, returns a new `NoisyField` with the same noise
-  model and RNG but with:
-  - `global_time_ref` set to the provided reference, and
-  - the wrapped coupling mapped through `base_resolve_target`.
-- If `obj` is not a `NoisyField`, returns it unchanged.
-
-This is called during parameter resolution inside `play` to ensure
-time-correlated noise across segments.
-"""
-function update_noisy_field_time_refs!(obj, global_time_ref, base_resolve_target = identity)
-    if obj isa NoisyField
-        mapped_field = base_resolve_target(obj.coupling)
-        return NoisyField(mapped_field, obj.noise, global_time_ref, obj.n_freqs, obj.rng)
-    else
-        return obj
-    end
 end
 
 #=============================================================================

@@ -421,14 +421,8 @@ function compile(user_sys::System, seq::Sequence;
     # Again after Phase 3: a `LightShiftNode` builds a new field at every `compile`.
     _bind_node_outputs!(cache, user_sys, sys)
 
-    # Create global time reference for noisy fields
-    global_time_ref = Ref(0.0)
-
     # Resolver function that uses the SAME cache for pointer sharing
-    resolve_target = obj -> begin
-        resolved_obj = resolve(obj, param_values; cache=cache, rng=rng)
-        return update_noisy_field_time_refs!(resolved_obj, global_time_ref)
-    end
+    resolve_target = obj -> resolve(obj, param_values; cache=cache, rng=rng)
 
     # Initialize quantum state
     if !isempty(initial_state)
