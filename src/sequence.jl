@@ -289,8 +289,11 @@ macro sequence(seq, block)
         # For function calls: push! to collection
         elseif expr isa Expr && expr.head == :call
             return Expr(:call, :push!, esc(seq), esc(expr))
-        # For control flow, recurse on their arguments
-        elseif expr isa Expr && expr.head in (:for, :while, :if, :let, :begin, :try)
+        # A condition is evaluated, not pushed; recurse on the branches
+        elseif expr isa Expr && expr.head in (:if, :elseif, :while)
+            return Expr(expr.head, esc(expr.args[1]), map(lower, expr.args[2:end])...)
+        # For other control flow, recurse on their arguments
+        elseif expr isa Expr && expr.head in (:for, :let, :begin, :try)
             new_args = map(lower, expr.args)
             return Expr(expr.head, new_args...)
         # For everything else (assignments, etc), just splice as is

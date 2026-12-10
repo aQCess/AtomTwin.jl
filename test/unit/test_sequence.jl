@@ -55,6 +55,17 @@ end
     @test RampRow(tw, 1, 0.5, 1).ramp_time === 1.0
     @test MoveRow(tw, 1, 100000, 1e-5).delta === MoveCol(tw, 1, 100000, 1e-5).delta === 1e5
     @test RampRow(tw, 1, 1, 1e-5).final_amplitude === 1.0 && RampCol(tw, [1, 2], [1, 2], 1e-5).final_amplitude == [1.0, 2.0]
+    q = Sequence(1e-9)                         # `@sequence` evaluates conditions, keeps `elseif`
+    @sequence q begin
+        for i in 1:3
+            if i == 1
+                Wait(1e-6)
+            elseif i > 2
+                Pulse(c, 1e-6)
+            end
+        end
+    end
+    @test map(typeof, q.instructions) == [Wait, Pulse]
 end
 
 @testset "instantaneous instructions take no time; a Parallel part ends on time" begin
