@@ -75,24 +75,6 @@ const MotionDetectorSpec = Dynamiq.MotionDetectorSpec
 
 
 """
-    FieldDetectorSpec(field; name = "") -> Dynamiq.DetectorSpec
-
-AtomTwin wrapper for Dynamiq's field detector specification.
-
-Arguments
-- `field::AbstractField`: field instance to be monitored
-
-Keyword arguments
-- `name::String`: optional detector name
-- `tspan`: times at which to report, in place of `out.times` (nearest output time)
-
-Constructs and returns a `Dynamiq.FieldDetectorSpec(field; ...)`.
-"""
-FieldDetectorSpec(field::AbstractField; name::AbstractString="", tspan=nothing) =
-    Dynamiq.FieldDetectorSpec(field; name=String(name), tspan=tspan)
-
-
-"""
     add_detector!(system::System, detector_spec::DetectorSpec)
 
 Register an observable detector to record during simulation.

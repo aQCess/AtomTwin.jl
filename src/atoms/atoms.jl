@@ -116,8 +116,6 @@ struct AtomWrapper{S} <: AbstractAtom
     polarizabilities::Dict{String, PolarizabilityModel}   # per-atom, over the species'
 end
 
-base_atom(wrapper::AtomWrapper) = wrapper.inner
-
 """
     getpolarizabilitymodels(atom) -> Dict{String, PolarizabilityModel}
 

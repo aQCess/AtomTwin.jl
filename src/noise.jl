@@ -107,7 +107,6 @@ NoisyField(coupling::T, noise::N; n_freqs = noise.n_freqs, rng=Random.Xoshiro(ra
 NoisyField(coupling::T, noise::N, global_time_ref::Ref{Float64}, n_freqs::Int, rng::AbstractRNG) where {T, N} =
     NoisyField{typeof(coupling.atom), T, N}(coupling, noise, global_time_ref, n_freqs, rng, Float64[])
 
-base_coupling(nf::NoisyField) = nf.coupling
 Dynamiq.envelope(nf::NoisyField) = Dynamiq.envelope(nf.coupling)
 
 # Deepcopy with fresh RNG and buffer
