@@ -167,7 +167,6 @@ _detector_outputs(job) = Dict{String, Any}(
     name => haskey(job.detector_grids, name) ? _on_detector_grid(vals, job.detector_grids[name]) : vals
     for (name, vals) in job.detector_outputs)
 
-_tovector(state::AbstractLevel) = [state]
 _tovector(state::Tuple) = collect(state)
 _tovector(state::AbstractVector) = state
 _tovector(state::AbstractMatrix) = state     # a density matrix in the basis
@@ -320,6 +319,7 @@ function compile(user_sys::System, seq::Sequence;
     kwargs...)
 
     isempty(seq) && throw(ArgumentError("compile: the sequence has no instructions"))
+    initial_state = _tovector(initial_state)
     param_values = _parameter_values(kwargs)
     # A keyword may name any Parameter of the system or the sequence; a replay only the
     # system's, since instructions are resolved here only.
