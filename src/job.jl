@@ -91,24 +91,28 @@ _collect_parameters!(names, p::Parameter, seen) = (push!(names, p.name); nothing
 _collect_parameters!(names, e::ParametricExpression, seen) =
     (foreach(a -> _collect_parameters!(names, a, seen), e.args); nothing)
 # Leaves: values, compiled objects (whose knobs live on their nodes), and types
-_collect_parameters!(names, ::Union{Number, AbstractString, Symbol, Nothing, Function, Type,
-                                   Module, Random.AbstractRNG, AbstractArray{<:Number}, IO,
-                                   Basis, NLevelAtom, Dynamiq.AbstractField, Jump,
-                                   Dynamiq.Op}, seen) = nothing
+const _ParameterLeaf = Union{Number, AbstractString, Symbol, Nothing, Function, Type,
+                             Module, Random.AbstractRNG, AbstractArray{<:Number}, IO,
+                             Basis, NLevelAtom, Dynamiq.AbstractField, Jump, Dynamiq.Op}
+_collect_parameters!(names, ::_ParameterLeaf, seen) = nothing
 _collect_parameters!(names, x::Union{AbstractArray, Tuple, Pair, NamedTuple}, seen) =
     (foreach(e -> _collect_parameters!(names, e, seen), x); nothing)
 _collect_parameters!(names, x::AbstractDict, seen) =
     (foreach(v -> _collect_parameters!(names, v, seen), values(x)); nothing)
 _collect_parameters!(names, x::Base.RefValue, seen) = _collect_parameters!(names, x[], seen)
-function _collect_parameters!(names, x, seen)      # any other struct: its fields
-    if ismutable(x)
-        x in seen && return nothing
-        push!(seen, x)
+# Any other struct: its fields, unrolled for the type (as `_snapshot`), skipping
+# those whose declared type cannot hold a `Parameter`.
+@generated function _collect_parameters!(names, x, seen)
+    T = x
+    walk = [:(isdefined(x, $i) && _collect_parameters!(names, getfield(x, $i), seen))
+            for i in 1:fieldcount(T)
+            if !(isbitstype(fieldtype(T, i)) || fieldtype(T, i) <: _ParameterLeaf)]
+    once = ismutabletype(T) ? :(x in seen && return nothing; push!(seen, x)) : nothing
+    return quote
+        $once
+        $(walk...)
+        return nothing
     end
-    for i in 1:nfields(x)
-        isdefined(x, i) && _collect_parameters!(names, getfield(x, i), seen)
-    end
-    return nothing
 end
 
 # A keyword that names no `Parameter` is a typo (`Omeg = …`, `delta` for `δ`): it used
