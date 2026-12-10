@@ -394,7 +394,7 @@ fields), basis, state and detector specifications are all copied, so the two
 systems can be built on and played separately. (The former shallow copy shared the
 nodes and always threw.)
 """
-Base.copy(sys::System) = deepcopy(sys)
+Base.copy(sys::System) = _snapshot(sys)
 
 Base.show(io::IO, sys::System) = print(io, "AtomTwin.System($(length(sys.atoms)) atom(s))")
 

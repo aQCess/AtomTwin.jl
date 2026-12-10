@@ -336,7 +336,7 @@ function process_tomography(sys, seq, atoms, levels; output_levels = levels, lea
         copies = Vector{typeof(job)}(undef, Threads.maxthreadid())
         Threads.@threads :static for i in eachindex(inputs)
             tid = Threads.threadid()
-            isassigned(copies, tid) || (copies[tid] = deepcopy(job))
+            isassigned(copies, tid) || (copies[tid] = _snapshot(job))
             outs[i] = run_input(copies[tid], inputs[i])
         end
     else

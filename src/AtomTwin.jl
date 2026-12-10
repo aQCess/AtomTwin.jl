@@ -54,6 +54,7 @@ import Base: copy
 
 # Include source files
 include("abstract.jl")
+include("snapshot.jl")
 include("parameters.jl")
 include("noise.jl")
 include("dag.jl")

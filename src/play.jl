@@ -327,7 +327,7 @@ function _play_shots(job::SimulationJob;
         # even on 1.11.
         Threads.@threads :static for shot in 1:shots
             tid = Threads.threadid()
-            isassigned(thread_copies, tid) || (thread_copies[tid] = deepcopy(job))
+            isassigned(thread_copies, tid) || (thread_copies[tid] = _snapshot(job))
             local_job = thread_copies[tid]
             (shot != 1 || recompile_first) &&
                 recompile!(local_job; rng=shot_rngs[shot], kwargs...)

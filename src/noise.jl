@@ -127,6 +127,7 @@ function Base.deepcopy_internal(nf::NoisyField, stackdict::IdDict)
     stackdict[nf] = result
     return result
 end
+_snapshot(nf::NoisyField, d::IdDict{Any,Any}) = Base.deepcopy_internal(nf, d)
 
 # Property delegation
 function Base.getproperty(nf::NoisyField, name::Symbol)
