@@ -904,21 +904,34 @@ end
     # plausible, wrong population with no warning. Reference: the master equation.
     g, e = Level("g"), Level("e")
     Γ = 2π * 1e6
-    function pe(Ω, dt; shots, dm)
+    # `offset` shifts both levels (a trap's light shift): a global phase, which must
+    # neither change the result nor cost sub-steps. `sweep` is a detuning shaped
+    # 0 → 1 → 0, then held at 0 (the steady state ends the run): the spectrum
+    # outgrows the plan built at its start, which re-splits the step.
+    function pe(Ω, dt; shots, dm, offset = 0.0, sweep = 0.0)
         a = Atom(; levels = [g, e]); s = System(a)
         add_coupling!(s, a, g => e, Ω)
         add_decay!(s, a, e => g, Γ)
+        offset == 0 || (add_detuning!(s, a, g, offset); add_detuning!(s, a, e, offset))
         add_detector!(s, PopulationDetectorSpec(a, e; name = "Pe"))
         q = dt === nothing ? Sequence(; tol = 1e-6) : Sequence(dt)
-        push!(q, Wait(20e-6))
+        if sweep == 0
+            push!(q, Wait(20e-6))
+        else
+            d = add_detuning!(s, a, e, sweep; active = false)
+            push!(q, Pulse(d, 20e-6; amplitudes = [0.0, 1.0, 0.0, 0.0], interp = :linear))
+        end
         p = play(s, q; initial_state = g, frozen = true, shots = shots, density_matrix = dm,
                  rng = Xoshiro(3)).detectors["Pe"]
         ndims(p) == 1 ? p[end] : vec(p[end, :])
     end
     # Strong drives too: only the anti-Hermitian part limits the step.
-    for Ω in (0.1Γ, 0.3Γ, Γ, 30Γ, 100Γ), dt in (50 / Γ, 200 / Γ, nothing)
-        ref = pe(Ω, 1e-8; shots = 1, dm = true)
-        ps  = pe(Ω, dt; shots = 64, dm = false)
+    # (Ω, dt, offset, sweep)
+    cases = [(Ω, dt, 0.0, 0.0) for Ω in (0.1Γ, 0.3Γ, Γ, 30Γ, 100Γ) for dt in (50 / Γ, 200 / Γ, nothing)]
+    append!(cases, [(0.3Γ, 200 / Γ, 1e4Γ, 0.0), (30Γ, 200 / Γ, 1e4Γ, 0.0), (30Γ, 1 / Γ, 0.0, 3000Γ)])
+    for (Ω, dt, offset, sweep) in cases
+        ref = pe(Ω, 1e-8; shots = 1, dm = true, offset, sweep)
+        ps  = pe(Ω, dt; shots = 64, dm = false, offset, sweep)
         m   = sum(ps) / 64
         σ   = sqrt(sum(abs2, ps .- m) / 63 / 64)
         @test abs(m - ref) < 4σ + 0.01

@@ -245,7 +245,12 @@ Returns a tuple of three complex numbers
 \\((\\partial E/\\partial x, \\partial E/\\partial y, \\partial E/\\partial z)\\)
 for the same 3D Gaussian model used in `Efield`.
 """
-@inline function dEdr(b::GaussianBeam, r::Vector{Float64})
+@inline dEdr(b::GaussianBeam, r::Vector{Float64}) = _efield_dEdr(b, r)[2]
+
+# `(efield_scalar(b, r), dEdr(b, r))` in one pass: `force` needs both, and they
+# share the cutoff test, the envelope and the phase.
+@inline _efield_dEdr(b::AbstractBeam, r::Vector{Float64}) = (efield_scalar(b, r), dEdr(b, r))
+@inline function _efield_dEdr(b::GaussianBeam, r::Vector{Float64})
     dx = r[1] - b.r0[1]
     dy = r[2] - b.r0[2]
     dz = r[3] - b.r0[3]
@@ -254,7 +259,7 @@ for the same 3D Gaussian model used in `Efield`.
     wz0 = b.w0z
 
     if dx^2 / w0^2 + dy^2 / w0^2 + dz^2 / wz0^2 > 16
-        return (0.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im)
+        return (0.0 + 0.0im, (0.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im))
     else
         k      = 2π / b.λ
         env    = sqrt(2/(c*ε0)) * sqrt(b.I0) * exp(-(dx^2 + dy^2) / w0^2 - dz^2 / wz0^2)
@@ -273,7 +278,7 @@ for the same 3D Gaussian model used in `Efield`.
         dEdy = dEnv_dy * ephase * coeff
         dEdz = (dEnv_dz * ephase + env * (im * k * ephase)) * coeff
 
-        return (dEdx, dEdy, dEdz)
+        return (E, (dEdx, dEdy, dEdz))
     end
 end
 

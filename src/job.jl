@@ -38,7 +38,7 @@ struct SimulationJob{S}
     state::S
     initial_state::S            # copy of state at compile time; used by recompile! to reset
     atoms::Vector{NLevelAtom}
-    beams::Vector{AbstractBeam}
+    beams::Vector{<:AbstractBeam}
     initial_beams::Vector{AbstractBeam}  # copies of trapping beams at compile time; restore moved/ramped beam state between shots
     initial_atoms::Vector{NLevelAtom}    # copies of the atoms at compile time; shot 1 of a replay starts from them
     fields::Vector{<:Dynamiq.AbstractField}
@@ -365,7 +365,9 @@ function compile(user_sys::System, seq::Sequence;
     # Collect all beams: trapping beams from sys.beams + coupling beams from BeamNodes
     resolved_trapping = AbstractBeam[resolve(b, param_values; cache=cache, rng=rng) for b in sys.beams]
     resolved_coupling = _coupling_beams(sorted_nodes)
-    resolved_beams    = vcat(resolved_trapping, resolved_coupling)
+    # Eltype from content, as for `resolved_fields`: `force` visits every beam for
+    # every atom at every step, and an abstractly-typed vector dispatches each call.
+    resolved_beams    = [b for b in vcat(resolved_trapping, resolved_coupling)]
 
     # === PHASE 2: INITIALIZE ATOMS (uses resolved beams, may sample positions/velocities) ===
     q_axis = getquantizationaxis(sys)
