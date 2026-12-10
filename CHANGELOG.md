@@ -111,7 +111,7 @@ before are now errors (listed under Changed).
   mixing.
 - `maxoccupations` counted level indices, not levels: wrong basis when atoms list their
   levels in different orders.
-- `ℓ'` did not conjugate the coefficients of a complex superposition.
+- `ℓ'`, `projector` and `transition` did not conjugate the bra of a complex superposition.
 - `Atom(; x, v)` were overwritten at every run; they now set `x_init`/`v_init`.
 - `@sequence` pushed `if`/`while` conditions and dropped `elseif` branches.
 - `compile(…; initial_state = level)`; `savefinalstate` on a classical run; a vector
