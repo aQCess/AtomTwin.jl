@@ -1,15 +1,5 @@
-# Features:
-#
-# - Semiclassical simulation of atomic dynamics including motion.
-# - Accurate treatment of multilevel effects and light shifts.
-# - Efficient sparse representation of operators.
-# - Efficient simulation of closed and open system dynamics using high-order
-#   Trotter-like or Magnus-like decompositions.
-# - Support for both global and local Hamiltonian terms.
-
 using StatsBase   # sample, Weights
 using Polyester   # @batch
-# using ExponentialUtilities
 
 # The two hot kernels -- sparse operator application and the density-matrix
 # commutator -- and the radiation forces.
@@ -19,27 +9,20 @@ using Polyester   # @batch
 #------------------------------------------------------------------------------
 
 """
-    apply!(w, terms, v, scale; hermitian_pairs = true)
+    apply!(w, terms, v, scale)
 
 Accumulate `scale * Σⱼ (cⱼ Hⱼ.forward + conj(cⱼ) Hⱼ.reverse) * v` into `w`.
 `w` is added to, not overwritten.
-
-With `hermitian_pairs = false` only the `forward` part is applied, for
-non-Hermitian terms such as a Monte Carlo effective Hamiltonian.
 """
 Base.@propagate_inbounds function apply!(w::Vector{ComplexF64},
                                         terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
                                         v::Vector{ComplexF64},
-                                        scale::ComplexF64;
-                                        hermitian_pairs::Bool = true)
+                                        scale::ComplexF64)
     @inbounds for (coeff_ref, op) in terms
         coeff = coeff_ref[]
         iszero(coeff) && continue           # switched-off coupling
-        ac = scale * coeff
-        _accum!(w, op.forward, v, ac)
-        if hermitian_pairs
-            _accum!(w, op.reverse, v, scale * conj(coeff))
-        end
+        _accum!(w, op.forward, v, scale * coeff)
+        _accum!(w, op.reverse, v, scale * conj(coeff))
     end
     return w
 end

@@ -239,38 +239,6 @@ function fquantum!(dt::Float64,
 end
 
 """
-    fquantum!(dt, qstate, Hlist, Hnhlist, _q1, _q2; order = 4)
-
-As above, with an additional non-Hermitian list `Hnhlist` applied one-sided --
-the effective Hamiltonian of a wavefunction Monte Carlo trajectory.
-
-- `Hlist`: Hermitian terms, applied as
-  `coeff[] * H.forward + conj(coeff[]) * H.reverse`.
-- `Hnhlist`: Non-Hermitian terms, applied as `coeff[] * H.forward` only.
-"""
-function fquantum!(dt::Float64,
-                   qstate::Vector{ComplexF64},
-                   Hlist::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
-                   Hnhlist::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
-                   _q1::Vector{ComplexF64},
-                   _q2::Vector{ComplexF64};
-                   order::Int = 4)
-
-    check_order(order)
-    _q1 .= qstate
-
-    for k in 1:order
-        fill!(_q2, 0.0)
-        a = ComplexF64(-1.0im * dt / k)
-        apply!(_q2, Hlist,   _q1, a)                          # Hermitian part
-        apply!(_q2, Hnhlist, _q1, a; hermitian_pairs = false) # non-Hermitian part
-        _q1, _q2 = _q2, _q1
-        qstate .+= _q1
-    end
-end
-
-
-"""
     fquantum!(dt, ρ, Hlist, _ρ1, _ρ2; order = 4)
 
 Advance the density matrix `ρ` by `dt` under `-i[H, ρ]` alone, in place, by the

@@ -15,16 +15,9 @@
 Supertype for the scheme used to apply `exp(-iH dt)` to a state.
 
 Selected by dispatch rather than a runtime branch, so adding one costs nothing in
-the hot loop. To add one, define a subtype and one `propagate!` method:
-
-```julia
-struct MyScheme <: AbstractIntegrator end
-
-Dynamiq.propagate!(::MyScheme, ψ, terms, dt, spec; kwargs...) = ...
-```
-
-`spec` carries whatever the scheme needs that is expensive to recompute per step
-(spectral bounds, for instance); see [`SpectralSpec`](@ref).
+the hot loop. To add one, define a subtype, an [`IntegratorPlan`](@ref) built by
+`plan_step(::MyScheme, ψ, dt, spec; tol)` once per instruction (`spec` carries the
+spectral bounds, see [`SpectralSpec`](@ref)), and `propagate!(::MyScheme, ψ, terms, plan)`.
 """
 abstract type AbstractIntegrator end
 
@@ -526,10 +519,12 @@ end
 track_spectrum!(plan::IntegratorPlan, ::Any; recenter::Bool = true) = plan
 
 """
-    chebyshev!(ψ, terms, dt, Emin, Emax; tol = 1e-12, ws = nothing)
+    chebyshev!(ψ, terms, plan)
 
-Propagate `ψ ← exp(-i H dt) ψ` by a Chebyshev expansion, where
-`H = Σⱼ cⱼHⱼ` is given by `terms` and its spectrum lies in `[Emin, Emax]`.
+Propagate `ψ ← exp(-i H dt) ψ` by a Chebyshev expansion, where `H = Σⱼ cⱼHⱼ` is
+given by `terms` and `plan` ([`ChebyshevPlan`](@ref)) carries `dt`, the spectral
+bounds and the Bessel coefficients -- the hot-loop form, doing no coefficient work
+and touching no global state.
 
 Writing `ΔE = (Emax-Emin)/2`, `Ē = (Emax+Emin)/2` and `H̃ = (H - Ē)/ΔE` (so
 `σ(H̃) ⊆ [-1,1]`),
@@ -537,30 +532,10 @@ Writing `ΔE = (Emax-Emin)/2`, `Ē = (Emax+Emin)/2` and `H̃ = (H - Ē)/ΔE` (so
     exp(-iH dt) ψ = e^{-iĒdt} [ J₀(ΔE·dt) φ₀ + 2 Σ_{k≥1} (-i)ᵏ J_k(ΔE·dt) φ_k ]
 
 with the Chebyshev vectors from the three-term recurrence
-`φ₀ = ψ`, `φ₁ = H̃ψ`, `φ_{k+1} = 2H̃φ_k − φ_{k-1}`.
-
-The Bessel coefficients decay superexponentially past `k > ΔE·dt`, so the degree
-follows from the spectrum and tolerance rather than being chosen in advance, and
-there is no stability limit on `‖H‖dt`. Taylor-4 by contrast contracts only below
-`‖H‖dt = 2√2`, forcing a step-count floor however little accuracy is wanted.
-
-One matrix-vector product per degree, three state vectors of workspace. The
-caller supplies the spectral bounds, which are computed once per instruction.
-"""
-function chebyshev!(ψ::Vector{ComplexF64},
-                    terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
-                    dt::Float64, Emin::Float64, Emax::Float64;
-                    tol::Float64 = 1e-12,
-                    ws::Union{Nothing,ChebyshevWorkspace} = nothing)
-    W = ws === nothing ? ChebyshevWorkspace(length(ψ)) : ws
-    return chebyshev!(ψ, terms, ChebyshevPlan(dt, Emin, Emax, tol, W))
-end
-
-"""
-    chebyshev!(ψ, terms, plan)
-
-Apply one Chebyshev step using a prebuilt [`ChebyshevPlan`](@ref) -- the hot-loop
-form, doing no coefficient work and touching no global state.
+`φ₀ = ψ`, `φ₁ = H̃ψ`, `φ_{k+1} = 2H̃φ_k − φ_{k-1}`. The Bessel coefficients decay
+superexponentially past `k > ΔE·dt`, so the degree follows from the spectrum and
+tolerance, and there is no stability limit on `‖H‖dt`. One matrix-vector product
+per degree, three state vectors of workspace.
 """
 function chebyshev!(ψ::Vector{ComplexF64},
                     terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
@@ -748,16 +723,11 @@ function dense_state!(out::Vector{ComplexF64}, plan::ChebyshevPlan,
 end
 
 """
-    propagate!(integrator, ψ, terms, dt, spec; tol)
+    propagate!(integrator, ψ, terms, plan)
 
-Apply `exp(-iH dt)` to `ψ` in place using `integrator`.
+Apply `exp(-iH dt)` to `ψ` in place, `dt` and everything else the step needs being
+in `plan` ([`plan_step`](@ref)).
 """
-propagate!(::Chebyshev, ψ::Vector{ComplexF64},
-           terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
-           dt::Float64, spec::SpectralSpec; tol::Float64 = 1e-12) =
-    chebyshev!(ψ, terms, dt, spec.Emin, spec.Emax; tol = tol)
-
-# Hot-loop form: the plan carries the Bessel coefficients.
 propagate!(::Chebyshev, ψ::Vector{ComplexF64},
            terms::Vector{Tuple{Base.RefValue{ComplexF64},Op}},
            plan::ChebyshevPlan) = chebyshev!(ψ, terms, plan)

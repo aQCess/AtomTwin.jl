@@ -127,35 +127,6 @@ copy(b::SuperGaussianBeam) =
     SuperGaussianBeam(b.λ, b.Rx, b.Ry, b.p, b.P, b.I0, copy(b.r0), copy(b.k), copy(b.u), copy(b.v),
                       copy(b.pol), Ref(b._coeff[]))
 
-"""
-    restore_beam!(b::SuperGaussianBeam, snapshot)
-
-Reset the mutable runtime state (`r0`, `_coeff`) of `b` in place to that of
-`snapshot`. See [`restore_beam!`](@ref) for `GaussianBeam`.
-"""
-function restore_beam!(b::SuperGaussianBeam, snapshot::SuperGaussianBeam)
-    @inbounds for i in eachindex(b.r0)
-        b.r0[i] = snapshot.r0[i]
-    end
-    b._coeff[] = snapshot._coeff[]
-    return b
-end
-
-"Local coordinates (x′, y′, z′) of global position `r` in the frame of `b`."
-@inline function local_coords3(r::Vector{Float64}, b::SuperGaussianBeam)
-    @inbounds begin
-        d1 = r[1] - b.r0[1]; d2 = r[2] - b.r0[2]; d3 = r[3] - b.r0[3]
-        x′ = d1 * b.u[1] + d2 * b.u[2] + d3 * b.u[3]
-        y′ = d1 * b.v[1] + d2 * b.v[2] + d3 * b.v[3]
-        z′ = d1 * b.k[1] + d2 * b.k[2] + d3 * b.k[3]
-    end
-    return x′, y′, z′
-end
-@inline function local_coords(r::Vector{Float64}, b::SuperGaussianBeam)
-    x′, y′, _ = local_coords3(r, b)
-    return x′, y′
-end
-
 # Axial factors at z′: A (on-axis amplitude), ∂ln A/∂z′, the phase φ without the transverse
 # curvature term, its z′-derivative, and the curvatures 1/Rx, 1/Ry and their z′-derivatives.
 @inline function _sg_axial(b::SuperGaussianBeam, z′)
@@ -189,7 +160,7 @@ const _SG_CUT = 16.0
 \\(I = I_0 A^2 e^{-2 s^p} |c|^2\\) (see [`SuperGaussianBeam`](@ref)); zero where \\(s^p > 16\\).
 """
 @inline function intensity(b::SuperGaussianBeam, r::Vector{Float64})
-    x′, y′, z′ = local_coords3(r, b)
+    x′, y′, z′ = local_coords(r, b)
     g, _, _ = _sg_profile(b, x′, y′)
     g > _SG_CUT && return 0.0
     A = _sg_axial(b, z′)[1]
@@ -202,7 +173,7 @@ end
 Gradient of [`intensity`](@ref) in global coordinates.
 """
 @inline function dIdx(b::SuperGaussianBeam, r::Vector{Float64})
-    x′, y′, z′ = local_coords3(r, b)
+    x′, y′, z′ = local_coords(r, b)
     g, gx, gy = _sg_profile(b, x′, y′)
     g > _SG_CUT && return (0.0, 0.0, 0.0)
     A, dlnA = _sg_axial(b, z′)
@@ -217,7 +188,7 @@ end
 
 # The scalar field without the amplitude coefficient `_coeff[]`.
 @inline function _efield_bare(b::SuperGaussianBeam, r::Vector{Float64})
-    x′, y′, z′ = local_coords3(r, b)
+    x′, y′, z′ = local_coords(r, b)
     g, _, _ = _sg_profile(b, x′, y′)
     g > _SG_CUT && return 0.0 + 0.0im
     A, _, φ0, _, Cx, Cy, _, _, k = _sg_axial(b, z′)
@@ -231,12 +202,9 @@ end
 Complex electric-field vector at `r` (scalar field of the docstring of
 [`SuperGaussianBeam`](@ref) times the polarization), including `_coeff[]`.
 """
-@inline function Efield(b::SuperGaussianBeam, r::Vector{Float64})
-    s = _efield_bare(b, r) * b._coeff[]
-    return ComplexF64[s * b.pol[1], s * b.pol[2], s * b.pol[3]]
-end
-efield_vector(b::SuperGaussianBeam, r::Vector{Float64}) = _efield_bare(b, r) .* b.pol
 @inline efield_scalar(b::SuperGaussianBeam, r::Vector{Float64}) = _efield_bare(b, r) * b._coeff[]
+@inline Efield(b::SuperGaussianBeam, r::Vector{Float64}) = efield_scalar(b, r) .* b.pol
+efield_vector(b::SuperGaussianBeam, r::Vector{Float64}) = _efield_bare(b, r) .* b.pol
 
 """
     dEdr(b::SuperGaussianBeam, r) -> (dE_dx, dE_dy, dE_dz)
@@ -246,7 +214,7 @@ Gradient of the scalar complex field (with `_coeff[]`) in global coordinates:
 and \\(\\partial_{z'} E = E\\,[\\partial_{z'}\\ln A + i\\,\\partial_{z'}\\varphi]\\).
 """
 @inline function dEdr(b::SuperGaussianBeam, r::Vector{Float64})
-    x′, y′, z′ = local_coords3(r, b)
+    x′, y′, z′ = local_coords(r, b)
     g, gx, gy = _sg_profile(b, x′, y′)
     g > _SG_CUT && return (0.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im)
     A, dlnA, φ0, dφ0, Cx, Cy, dCx, dCy, k = _sg_axial(b, z′)

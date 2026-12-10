@@ -1,5 +1,5 @@
 """
-    CoherenceDetector{A,S} <: AbstractDetector{A}
+    CoherenceDetector{S,V,T} <: AbstractDetector
 
 Detector that measures the coherence between two specific quantum levels
 of an atom over time.
@@ -41,7 +41,7 @@ struct CoherenceDetector{S,V,T} <: AbstractDetector
                                          zeros(length(tspan)),
                                          tspan, O, name)
     end
-        # Constructor with preallocated views)
+        # Constructor with preallocated views
     function CoherenceDetector(qstate::Array{ComplexF64},
                                 basis::Basis,
                                 atom::NLevelAtom,
@@ -65,7 +65,7 @@ end
 Create a detector specification for a coherence detector.
 
 Only the atom is required here; the quantum state and basis will be
-retrieved from the system at build time via `build_detectors`.
+retrieved from the system at build time via `build_detector`.
 
 # Arguments
 

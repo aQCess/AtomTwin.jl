@@ -13,8 +13,6 @@ AtomTwin.Dynamiq.AbstractBeam
 AtomTwin.Dynamiq.build_detector
 AtomTwin.Dynamiq.Op
 AtomTwin.Dynamiq.productstate
-AtomTwin.Dynamiq.base_atom
-AtomTwin.Dynamiq.base_coupling
 AtomTwin.Dynamiq.BlockadeCoupling
 AtomTwin.Dynamiq.getbeams
 AtomTwin.Dynamiq.getposition
@@ -43,8 +41,7 @@ Public = false
 ## Geometry
 ```@autodocs
 Modules = [AtomTwin.Dynamiq]
-Pages = ["Dynamiq/geometry.jl", "Dynamiq/geometry/gaussianbeam.jl",
-         "Dynamiq/geometry/planarbeam.jl"]
+Pages = ["Dynamiq/geometry/gaussianbeam.jl", "Dynamiq/geometry/planarbeam.jl"]
 Public = false
 ```
 

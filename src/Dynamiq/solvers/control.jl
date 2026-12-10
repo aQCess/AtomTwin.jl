@@ -1,6 +1,7 @@
 # Step control: how finely one user step must be divided. QME divides adaptively,
 # by Richardson estimation under a PI filter (`strang_substeps!`, `_strang_adapt`).
-# WFMC needs no division: each quantum jump is placed at the time its norm
+# WFMC divides only as far as the non-Hermitian expansion's bound asks
+# (`_nonhermitian_split`), and places each quantum jump at the time its norm
 # threshold is crossed (`mcwf_advance!`). Also holds the modifier resampling helpers.
 
 #------------------------------------------------------------------------------
@@ -287,11 +288,12 @@ strang_control(n::Int) = get_ws!(_STRANG_CTL, n)
 """
     strang_reset!(ctl)
 
-Clear the adaptive history at the start of an instruction. `k` and `seeded` are
-NOT cleared: the previous instruction's converged pair count is the best
-available guess for this one.
+Clear the adaptive history at the start of a solver call. `k` restarts cold too: the
+controller is cached per thread, and a call must not depend on what ran before it.
 """
 @inline function strang_reset!(ctl::StrangControl)
+    ctl.k = 1
+    ctl.seeded = false
     ctl.e1 = 0.0
     ctl.e2 = 0.0
     ctl.warned = false

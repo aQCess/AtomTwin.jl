@@ -93,7 +93,6 @@ function precompute!(j::Jump, ::Type{<:AbstractMatrix})
         d = zeros(Float64, n)
 
         vals = nonzeros(L)
-        rows = rowvals(L)
         @inbounds for col in 1:n
             for p in nzrange(L, col)
                 v = vals[p]
@@ -750,44 +749,4 @@ function Base.show(io::IO, ::MIME"text/plain", f::AbstractField)
     println(io, "└─ H:          ",
             H.dim, "×", H.dim,
             " operator (", length(H.forward) + length(H.reverse), " nonzero elements)")
-end
-
-function Base.show(io::IO, d::AbstractDissipator)
-    T = typeof(d)
-    print(io, "AtomTwin.$(nameof(T))(")
-
-    if hasfield(T, :transition)
-        tr = getfield(d, :transition)
-        i, j = tr isa Pair ? (tr.first, tr.second) : tr
-        print(io, "$(i)→$(j)")
-    elseif hasfield(T, :level)
-        print(io, "level=$(getfield(d, :level))")
-    end
-
-    if hasfield(T, :rate)
-        print(io, ", Ω=$(getfield(d, :rate))")
-    end
-
-    print(io, ")")
-end
-
-function Base.show(io::IO, ::MIME"text/plain", d::AbstractDissipator)
-    println(io, sprint(show, d))
-
-    T = typeof(d)
-
-    if hasfield(T, :transition)
-        tr = getfield(d, :transition)
-        i, j = tr isa Pair ? (tr.first, tr.second) : tr
-        println(io, "├─ Transition: $(i) → $(j)")
-    elseif hasfield(T, :level)
-        println(io, "├─ Level:      ", getfield(d, :level))
-    end
-
-    println(io, "├─ Coefficient: ", getfield(d, :_coeff)[])
-
-    J = getfield(d, :J)
-    println(io, "└─ J:        ",
-            J.dim, "×", J.dim,
-            " operator (", length(J.forward) + length(J.reverse), " nonzero elements)")
 end
