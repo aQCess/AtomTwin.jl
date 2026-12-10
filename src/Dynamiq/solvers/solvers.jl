@@ -677,9 +677,8 @@ function wfmc(psi::Vector{ComplexF64},
     # test renormalises the state. So the output step is sub-divided to the step
     # the bound allows (`suggested_dt`), as the density-matrix solver sub-divides
     # to its tolerance; jump times stay exact, on each sub-step's dense output.
-    nsub = _nonhermitian_substeps(Heff_terms, spec, dt, tol, integrator)
-    h    = dt / nsub
-    plan = plan_step(integrator, psi, h, spec; tol = tol)
+    nsub, h, plan = _nonhermitian_split(plan_step(integrator, psi, dt, spec; tol = tol),
+                                        1, 1, spec.Iradius, dt, integrator)
     D    = ChebyshevDense(length(psi))
     refresh = has_fields && any(_moves_beam, modifiers)   # frozen atoms: only a moved beam changes a field
 
@@ -690,7 +689,10 @@ function wfmc(psi::Vector{ComplexF64},
                 update!(f, i)
             end
         end
-        has_modifiers && track_spectrum!(plan, Heff_terms; recenter = false)
+        if has_modifiers
+            track_spectrum!(plan, Heff_terms; recenter = false)
+            nsub, h, plan = _nonhermitian_split(plan, nsub, 1, spec.Iradius, dt, integrator)
+        end
         for q in 1:nsub
             mcwf_advance!(psi, Heff_terms, plan, D, h, jumps, photo_detectors, i, steps,
                           downsample, _prob, _q1, _q2, rng)
@@ -699,17 +701,23 @@ function wfmc(psi::Vector{ComplexF64},
     end
 end
 
-# Sub-steps per output step for the non-Hermitian MCWF propagation: the largest
-# step `propagator_theta` allows for the operator's anti-Hermitian radius, at the
-# drives' peak amplitude -- `suggested_dt`'s bound, with the radius read from the
-# `spec` the Chebyshev plan already computed (its `Dict` scan cost 35 ms per shot
-# at d = 4096) and the norm from the allocation-free Gershgorin row sums.
-function _nonhermitian_substeps(Heff, spec::SpectralSpec, dt::Float64, tol::Float64, integrator)
-    nrm = gershgorin_bound(Heff; peak = true)
-    nrm <= 0 && return 1
-    θ = propagator_theta(integrator, tol, taylor_order(integrator),
-                         SpectralSpec(-nrm, nrm, spec.Iradius))
-    return max(1, ceil(Int, dt * nrm / θ))
+# Sub-steps per output step for the non-Hermitian MCWF propagation, and the plan
+# for one: the largest step `propagator_theta` allows for the operator's
+# anti-Hermitian radius, measured against the half-width the Chebyshev plan
+# expands over. That width is centred: an energy common to every level (a trap's
+# light shift) is a global phase and costs no sub-step, where the norm `‖H‖`
+# counted it. The plan widens with the spectrum (a moving atom, a shaped
+# detuning), so the solvers call this again after `track_spectrum!`; the count
+# only grows, and at least `nmin` (the radiation trapezoid's resolution).
+function _nonhermitian_split(plan::ChebyshevPlan, nsub::Int, nmin::Int, Iradius::Float64,
+                             dt::Float64, integrator)
+    ΔE = plan.ΔE
+    θ  = ΔE <= 0 ? Inf : propagator_theta(integrator, plan.tol, taylor_order(integrator),
+                                          SpectralSpec(-ΔE, ΔE, Iradius))
+    n  = max(nmin, ceil(Int, dt * ΔE / θ))
+    n <= nsub && plan.dt == dt / nsub && return nsub, plan.dt, plan
+    h  = dt / n
+    return n, h, ChebyshevPlan(h, plan.Ē - ΔE, plan.Ē + ΔE, plan.tol, plan.ws)
 end
 
 # Does the modifier move or re-amplify a beam? In a frozen run that is the only
@@ -830,10 +838,9 @@ function wfmc_semiclassical(psi::Vector{ComplexF64},
     # coherent drive needs the same resolution as in `tdse_semiclassical`: 0.1 rad
     # of the driven states' rotation. Jumps need none (see `mcwf_advance!`). The
     # non-Hermitian expansion needs its own bound, as in `wfmc`.
-    nsub = max(rp === nothing ? 1 : _radiation_substeps(rp, H, dt, modifiers),
-               _nonhermitian_substeps(Heff_terms, spec, dt, tol, integrator))
-    h    = dt / nsub
-    plan = plan_step(integrator, psi, h, spec; tol = tol)
+    nrad = rp === nothing ? 1 : _radiation_substeps(rp, H, dt, modifiers)
+    nsub, h, plan = _nonhermitian_split(plan_step(integrator, psi, dt, spec; tol = tol),
+                                        1, nrad, spec.Iradius, dt, integrator)
     D    = ChebyshevDense(length(psi))
     radiation_resume!(rp, psi)
     xbuf = [similar(a.x) for a in atoms]
@@ -848,6 +855,7 @@ function wfmc_semiclassical(psi::Vector{ComplexF64},
         # out of the sub-step loop: only the drives vary inside it, and those are
         # tracked there when there are modifiers.
         track_spectrum!(plan, Heff_terms)
+        nsub, h, plan = _nonhermitian_split(plan, nsub, nrad, spec.Iradius, dt, integrator)
         # The plane-wave phases moved with the atoms too.
         radiation_eval!(rp, psi, 1.0)
         t0 = (i - 1) * dt
