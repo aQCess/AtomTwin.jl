@@ -108,7 +108,7 @@ Register an observable detector to record during simulation.
 - **FieldDetectorSpec**: Track electromagnetic field amplitude/phase
 
 # Returns
-- `nothing` (modifies system in-place)
+- `sys` (modified in place)
 
 # Examples
 ```julia
@@ -142,11 +142,11 @@ end
 
 Attach multiple detector specifications to a `System`.
 
-Each element of `specs` is appended to `sys.detector_specs`. The
-modified system is returned.
+Each element of `specs` is added as by the single-spec method (names must be
+unique). The modified system is returned.
 """
 function add_detector!(sys::System, specs::Vector{<:Dynamiq.DetectorSpec})
-    append!(sys.detector_specs, specs)
+    foreach(s -> add_detector!(sys, s), specs)
     return sys
 end
 

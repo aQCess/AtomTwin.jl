@@ -493,6 +493,7 @@ end
     a = Atom(; levels = [g, e]); s = System(a)
     add_detector!(s, PopulationDetectorSpec(a, g))
     @test_throws ArgumentError add_detector!(s, PopulationDetectorSpec(a, e))
+    @test_throws ArgumentError add_detector!(System(a), [PopulationDetectorSpec(a, g), PopulationDetectorSpec(a, e)])
     add_detector!(s, PopulationDetectorSpec(a, e; name = "Pe"))
     @test length(s.detector_specs) == 2
     pw = PlanarBeam(759e-9, 1e9, [0.0, 0, 1], [1.0, 0, 0])
