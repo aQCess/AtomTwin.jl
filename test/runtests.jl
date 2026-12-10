@@ -22,6 +22,10 @@ end
     include(joinpath(unit_dir, "test_system.jl"))
 end
 
+@testset "Snapshot" begin
+    include(joinpath(unit_dir, "test_snapshot.jl"))
+end
+
 @testset "DAG" begin
     include(joinpath(unit_dir, "test_dag.jl"))
 end

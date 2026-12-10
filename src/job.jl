@@ -329,13 +329,13 @@ function compile(user_sys::System, seq::Sequence;
     # detector spec below is the copy's, so the shot-by-shot values written into
     # them (a sampled Ω, a thermal position) never reach `user_sys`, and
     # `gethamiltonian(user_sys)` keeps reporting the system as declared.
-    sys = deepcopy(user_sys)
+    sys = _snapshot(user_sys)
     _bind_quantization_axis!(sys)
     # The user's handles -- the coupling a `Pulse` names, the array a `MoveCol`
     # moves, the detuning an `On` switches -- must resolve to the copy's objects, or
     # the instruction would drive the user's field while the solver evolves the
     # job's. `resolve` consults `cache` first, so it is seeded with original => copy
-    # for every node output, beam and atom (by position: `deepcopy` keeps the order),
+    # for every node output, beam and atom (by position: `_snapshot` keeps the order),
     # and copy => copy so the copy's own objects pass through unchanged.
     cache = _handle_map(user_sys, sys)
 
@@ -590,7 +590,7 @@ function compile(user_sys::System, seq::Sequence;
     # Each per-instruction PhotoDetector holds a view into its own time segment and
     # a direct ref to the shared jump; the solver, which already receives both the
     # per-instruction detectors and the jumps, increments a detector only when its
-    # bound jump fires. deepcopy for the parallel path preserves this shared ref.
+    # bound jump fires. `_snapshot` for the parallel path preserves this shared ref.
     if !isempty(clicks_jumps)
         for i in 1:n_instructions, d in detectors[i]
             d isa Dynamiq.PhotoDetector || continue
@@ -646,7 +646,7 @@ sequence's are fixed at `compile`) and the job remembers them: a parameter not n
 play(job, sys)` and `play(job, sys; Δ = x)` are the same sweep step.
 
 # Thread Safety
-Safe to call on thread-local job copies (`deepcopy(job)`, which copies the job's
+Safe to call on thread-local job copies (`_snapshot(job)`, which copies the job's
 system with it). MUST NOT be called on a job another thread is running.
 """
 recompile!(job::SimulationJob, ::System; kwargs...) = recompile!(job; kwargs...)
@@ -719,7 +719,7 @@ end
 
 # original => copy for everything a user may hold a handle to (what `add_*!` and
 # `System` hand out): node outputs (fields, jumps), trapping beams, atom wrappers
-# and their inner atoms. An explicit walk, because `deepcopy` records no map for
+# and their inner atoms. An explicit walk, because `_snapshot` records no map for
 # immutable structs (`Detuning` is one).
 function _handle_map(user_sys::System, sys::System)
     cache = IdDict{Any, Any}()
