@@ -5,12 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.2.3] — 2026-12-10
 
 ### Fixed
 
 - `add_coupling!(sys, atom, g => e, Ω_π, Ω_σ⁺, Ω_σ⁻)` on a sublevel pair with `beam` or
   `noise` threw a `MethodError`.
+- A coupling beam with a `Parameter` power exerted its dipole force at the compiled
+  power when the parameter was replayed or resampled.
+- On Julia 1.11 the dipole force allocated per call for each beam other than a
+  `GaussianBeam`.
 
 ---
 
